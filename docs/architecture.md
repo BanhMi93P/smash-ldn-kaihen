@@ -1,0 +1,73 @@
+# Architecture
+
+```
+               SW1 NRO (exploit + worker RPC self-test)
+                         │  LDN / Pia over local wireless
+                         ▼
+                  SW2 Smash (stock, 13.0.5)
+                                      ├─ Pia thread: parser / clean-return ROP jobs / AAW
+                                      ├─ worker thread: persistent ROP loop + RPC mailbox
+                                      └─ fsp-srv / sm / IStorage sessions
+```
+
+## Part 1 — Pia connectivity (`pia/`, `exploit/main.c` session state machine)
+
+- `pia.c` implements the Pia 5.19 wire format: SEAD-derived AES-128 session key, AES-GCM packet
+  encryption/decryption, compact message header parsing/building (flags `0x1F` explicit fields and
+  `0x02` inherited fields), station protocol (`0x14`) probes, and raw plaintext packet helpers.
+- `exploit/main.c` uses the libnx `ldn` service (`ldnScan`/`ldnConnect`/`ldnOpenStation`) on SW1 to
+  join the SW2 room on UDP port 12345, complete the connection request/response handshake, ACK the
+  first JoinResponse, join the mesh, and create the extra stations used by the exploit:
+  - station1: SW1's real station (port 12345)
+  - station2: second source on port 40001 (used to carry AAW UpdateMesh messages)
+  - station3: third source on port 40002 whose StationLocation payload encodes a fake vtable
+    pointer (`p23_encode_const` / `p23_encode_var`), kept alive by never ACKing its sequence.
+- Auxiliary sockets: 40000/40001/40002 station/aux sockets, 40003 Pia-thread exfil, 40004 worker
+  status/heartbeat. The former 50000 PC-held control endpoint was removed because SW1's LDN IP is
+  not reachable from the PC over LAN.
+
+## Part 2 — Exploit and worker RPC (`exploit/main.c`)
+
+1. **Main base leak**: `StationProtocol type1` OOB echo of Packet `StationAddress` vptr leaks
+   `main_base = leaked_vptr - 0x4f4a808`. `sdk_base = main_base + 0x154f4000` (constant in 13.0.5).
+2. **Trigger + AAW transport**: a CommitF4 UpdateMesh (`pkt8=1, pkt1=3`) establishes the UpdateMesh
+   job; each subsequent AAW packet is a two-message Pia plaintext: `SetF4` (`pkt9=0x2c`) followed by
+   one or more B-grid UpdateMesh messages (`pkt8=2, base=28, N=1`). Their entry Deserialize goes
+   through the fake vtable from station3 to a write gadget, yielding arbitrary 64-bit write to any
+   writable host address. Batches are written 4× with 30 ms spacing in the Pia job framework.
+3. **Clean-return ROP**: UpdateMesh payload `l2=0x70` calls `memcpy(S, SC_COPYBUF, 0x70)` over F2's
+   saved x29/x30; the pivot gadget (`main+0x49184`) switches to a ROP stack in a zero `.data` gap
+   (`main+0x4f31800..`). Gadgets pop x19..x25, set x8, perform 7-arg tail calls, and store x0;
+   the tail dynamically writes the parser epilogue (`main+0x1a80bc`) into the saved x30 and returns
+   cleanly to the Pia handler.
+4. **Persistent worker**: after allocating a 0x20000 host buffer with main `malloc` + `memset`, the
+   Pia chain calls `nn::os::CreateThread` with `entry=longjmp` and a fake jmp_buf, then
+   `StartThread`. The worker runs a ROP loop (`chain=base+0x10000`, `template=base+0x18000`) whose
+   body performs generic native calls and sends a 0x200-byte status UDP packet to SW1:40004, then
+   sleeps 100 ms. A leaf `memcpy` restores body frames from the template before `longjmp` restarts
+   the loop, keeping the reusable frames outside callee stack growth.
+5. **Mailbox RPC**: shared slots in `main+0x4f34b00` (`SC_WCTL`) hold command target/args/results
+   and a 0x100-byte data window. NRO writes args with AAW, arms one-shot targets with a single AAW
+   write, reads results from the 0x200 status packets, and resets the target within the 100 ms loop.
+6. **IPC helpers**: NRO clean-return jobs open `fsp-srv` sessions via `nn::sm::GetServiceHandle`,
+   send CMIF packets through `nn::sf::hipc::SendSyncRequest` (svc `#0x22`) using the page-aligned
+   worker buffer, and implement plain, control (ConvertToDomain), and domain-header packets.
+   Validated: SetCurrentProcess, ConvertToDomain, OpenContentStorage, IStorage GetSize, domain
+   cmd 200.
+7. **Completion**: after jobs 0-10 finish, `exploit/main.c` logs the worker status and prints
+   `Done. Press + to exit.`; the main loop then waits for **+** to tear down LDN cleanly. There is
+   no held UDP control endpoint in the current NRO; the worker mailbox RPC code and reference client
+   remain for future use.
+
+## Memory layout (main scratch)
+
+The `.data` zero gap `main+0x4f3150b..0x4f35000` is used as scratch:
+
+- `SC_OFF = main+0x4f31800` (relative offsets in `exploit/main.c`)
+- worker code/status slots at `SC_OFF+0x2c00..0x3090`
+- ROP chain stack `SC_STACK = SC_OFF+0x1800`
+- status / mailbox block `SC_WCTL = SC_OFF+0x3300` (WRES0/WRES1/WCMD/WTGT/WARG0..2/WDATA/WSRC)
+- test scratch `SC_WTEST = SC_OFF+0x3700`
+
+Worker allocation layout: IPC buffer at `+0x0000`, thread stack `+0x1000`, ThreadType `+0x2000`,
+jmp_buf `+0x2200`, inetaddr `+0x2380`, ROP chain `+0x10000`, template `+0x18000`.

@@ -1,0 +1,29 @@
+# Local / private research artifacts (game dumps, keys, analysis notes, logs)
+_private/
+research/
+*.nsp
+*.nca
+*.xci
+*.prod.keys
+prod.keys
+title.keys
+main.elf
+sdk.elf
+subsdk0.elf
+
+# Build outputs
+nro/build/
+nro/*.elf
+nro/*.nacp
+nro/*.nro
+nro/*.map
+nro/*.lst
+*.o
+*.d
+__pycache__/
+*.pyc
+
+# Runtime logs / captures
+*.log
+*.bin
+ldn_exfil.bin
