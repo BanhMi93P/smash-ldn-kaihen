@@ -102,6 +102,21 @@ static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op
     assert(kh_root_deliver(root, &r) == 0);
     assert(root->storage_size == 0x191906b0);
 
+    /* Ordinary bucket-period control: a plain 16-byte read at 0x28000 in the
+       fourth window, through the real storage handle. */
+    assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_STORAGE_READ && op->plain);
+    assert(op->handle == 0x400 && op->address == 0x8000 &&
+           op->length == KH_ROOT_PERIOD_LEN);
+    uint8_t period[KH_ROOT_PERIOD_LEN];
+    kh_pattern_fill(period, KH_ROOT_READ_PERIOD * KH_ROOT_READ_STRIDE, sizeof(period));
+    period[0] ^= 0xff; /* a real copy, not the untouched poison */
+    r = ok(op);
+    r.data = period;
+    r.data_len = sizeof(period);
+    assert(kh_root_deliver(root, &r) == 0);
+    assert(root->period_len == KH_ROOT_PERIOD_LEN &&
+           memcmp(root->period_data, period, sizeof(period)) == 0);
+
     /* Domain read 1 owns the second window. */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_STORAGE_READ && op->plain);
     assert(op->handle == 0x400 && op->address == 0x6000 && op->length == 0x1000);
