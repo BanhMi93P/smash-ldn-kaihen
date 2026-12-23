@@ -83,6 +83,19 @@ int main(void) {
     assert(kh_exec_parse(&close_op, close_status, sizeof(close_status), &result) == 0);
     assert(!result.ok);
 
+    /* DOMAIN_CONTROL: status (0x80) then a domain reply carrying one object. */
+    uint8_t domain_reply[0x80 + 0x100];
+    memset(domain_reply, 0, sizeof(domain_reply));
+    domain_reply[0x80 + 32] = 'S'; domain_reply[0x80 + 33] = 'F';
+    domain_reply[0x80 + 34] = 'C'; domain_reply[0x80 + 35] = 'O';
+    wr32(domain_reply + 0x80 + 16, 1);      /* object count */
+    wr32(domain_reply + 0x80 + 48, 0x1234); /* first object id */
+    KhOp control = {0};
+    control.kind = KH_OP_DOMAIN_CONTROL;
+    control.id = 10;
+    assert(kh_exec_parse(&control, domain_reply, sizeof(domain_reply), &result) == 0);
+    assert(result.ok && result.object_count == 1 && result.objects[0] == 0x1234);
+
     puts("test_exec: ok");
     return 0;
 }
