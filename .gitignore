@@ -29,6 +29,9 @@ __pycache__/
 ldn_exfil.bin
 
 # Host test binaries
-tests/test_stage
-tests/test_safety
-tests/test_report
+tests/test_*
+!tests/test_*.c
+!tests/test_*.py
+
+# Tool state
+.ruv-swarm/
