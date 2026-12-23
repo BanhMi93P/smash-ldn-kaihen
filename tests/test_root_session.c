@@ -49,12 +49,12 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) == 0);
     assert(root.storage == 0x400);
 
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_IPC && op.handle == 0x400);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_DOMAIN && op.handle == 0x100);
     r = (KhOpResult){.id = op.id, .ok = 1, .data0 = 0x191906b0};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(root.storage_size == 0x191906b0);
 
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x400);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL && op.handle == 0x100);
     r = (KhOpResult){.id = op.id, .ok = 1};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x100);
