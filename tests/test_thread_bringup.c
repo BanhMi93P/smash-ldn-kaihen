@@ -30,7 +30,8 @@ static void run_one(KhTb *tb) {
     assert(kh_tb_signaled(tb, 1) == 0);
     assert(kh_tb_polled(tb, 0, 10) == 0);
     assert(kh_tb_polled(tb, 1, 20) == 0);
-    assert(kh_tb_joined(tb, 0, 0x99) == 0);
+    uint64_t values[KH_TB_RESULT_COUNT] = {0, 0, 0x99};
+    assert(kh_tb_joined(tb, 0, 0x99, values, KH_TB_RESULT_COUNT) == 0);
     assert(kh_tb_verified(tb, 1, 1) == 0);
 }
 
@@ -237,7 +238,9 @@ static void test_failures(void) {
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
     assert(kh_tb_signaled(&tb, 1) == 0);
     assert(kh_tb_polled(&tb, 1, 1) == 0);
-    assert(kh_tb_joined(&tb, 1, 0) == -1 && tb.failure == KH_TB_FAIL_JOIN);
+    uint64_t values[KH_TB_RESULT_COUNT] = {0, 0, 0x55};
+    assert(kh_tb_joined(&tb, 1, 0, values, KH_TB_RESULT_COUNT) == -1 &&
+           tb.failure == KH_TB_FAIL_JOIN);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
@@ -246,7 +249,7 @@ static void test_failures(void) {
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
     assert(kh_tb_signaled(&tb, 1) == 0);
     assert(kh_tb_polled(&tb, 1, 1) == 0);
-    assert(kh_tb_joined(&tb, 0, 0) == 0);
+    assert(kh_tb_joined(&tb, 0, 0x55, values, KH_TB_RESULT_COUNT) == 0);
     assert(kh_tb_verified(&tb, 0, 1) == -1 && tb.failure == KH_TB_FAIL_FLAG);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
@@ -256,8 +259,29 @@ static void test_failures(void) {
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
     assert(kh_tb_signaled(&tb, 1) == 0);
     assert(kh_tb_polled(&tb, 1, 1) == 0);
-    assert(kh_tb_joined(&tb, 0, 0) == 0);
+    assert(kh_tb_joined(&tb, 0, 0x55, values, KH_TB_RESULT_COUNT) == 0);
     assert(kh_tb_verified(&tb, 1, 0) == -1 && tb.failure == KH_TB_FAIL_GATE);
+
+    /* A missing result, a short result block and a differing exit value. */
+    uint64_t stale[KH_TB_RESULT_COUNT] = {0, KH_FRAME_SENTINEL, 0x55};
+    for (int variant = 0; variant < 3; variant++) {
+        assert(kh_tb_begin(&tb, 1, &state) == 0);
+        assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+        assert(kh_tb_events_ready(&tb, 1) == 0);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+        assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
+        assert(kh_tb_signaled(&tb, 1) == 0);
+        assert(kh_tb_polled(&tb, 1, 1) == 0);
+        if (variant == 0)
+            assert(kh_tb_joined(&tb, 0, 0x55, stale, KH_TB_RESULT_COUNT) == -1 &&
+                   tb.failure == KH_TB_FAIL_RESULT);
+        else if (variant == 1)
+            assert(kh_tb_joined(&tb, 0, 0x55, values, KH_TB_RESULT_COUNT - 1) == -1 &&
+                   tb.failure == KH_TB_FAIL_RESULT);
+        else
+            assert(kh_tb_joined(&tb, 0, 0x54, values, KH_TB_RESULT_COUNT) == -1 &&
+                   tb.failure == KH_TB_FAIL_EXIT);
+    }
 
     /* Bounded timeout by elapsed time and by poll count. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
