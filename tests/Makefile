@@ -32,6 +32,9 @@ test_fs_root: test_fs_root.c $(KH)/fs_root.c $(KH)/app_session.c $(KH)/exec.c $(
 test_memory_control: test_memory_control.c $(KH)/memory_control.c $(KH)/memory_plan.c $(KH)/cache_plan.c
 	$(CC) $(CFLAGS) -o $@ test_memory_control.c $(KH)/memory_control.c $(KH)/memory_plan.c $(KH)/cache_plan.c
 
+test_gap_probe: test_gap_probe.c $(KH)/gap_probe.c $(KH)/positive.c
+	$(CC) $(CFLAGS) -o $@ test_gap_probe.c $(KH)/gap_probe.c $(KH)/positive.c
+
 test_manifest: test_manifest.c $(KH)/manifest.c $(KH)/manifest.h
 	$(CC) $(CFLAGS) -o $@ test_manifest.c $(KH)/manifest.c
 
