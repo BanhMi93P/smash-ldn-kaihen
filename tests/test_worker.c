@@ -7,6 +7,7 @@
 
 static const uint64_t TEST_BASE = 0x10000000ULL;
 static const uint64_t TEST_SDK = 0x50000000ULL;
+static const uint64_t TEST_MAIN = 0x60000000ULL;
 
 static KhWorkerContext context(void) {
     KhWorkerContext ctx;
@@ -184,11 +185,11 @@ static void test_frame(void) {
 
     KhFrameLayout layout;
     assert(kh_frame_layout(1, 0, &layout) == 0);
-    assert(layout.tables == 0x1000);
-    assert(layout.stack == 0x12000);
-    assert(layout.size == 0x17000);
+    assert(layout.slots_offset == 0x808);
+    assert(layout.chain_offset == 0x2000);
+    assert(layout.size == 0x4000);
     assert(kh_frame_layout(1, 1, &layout) == 0);
-    assert(layout.tables == 0x1000 && layout.stack == 0x28000 && layout.size == 0x30000);
+    assert(layout.chain_offset == KH_FRAME_FIXED_CHAIN && layout.size == 0x30000);
     assert(kh_frame_layout(0, 0, &layout) == -1);
     assert(kh_frame_layout(KH_FRAME_MAX_CALLS + 1, 0, &layout) == -1);
     assert(kh_frame_layout(KH_FRAME_FIXED_MAX_CALLS + 1, 1, &layout) == -1);
@@ -235,40 +236,49 @@ static void test_frame_build(void) {
     assert(kh_worker_plan(&ctx, KH_ROLE_COMMIT, &plan) == 0);
     assert(kh_plan_calls(&plan, calls, KH_FRAME_LOGICAL_MAX, &count) == 0);
     assert(count == 6);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, count, 0, frame, sizeof(frame),
-                          &proof) == 0);
-    assert(proof.bytes == 0x17000);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, frame,
+                          sizeof(frame), &proof) == 0);
+    assert(proof.bytes == 0x4000);
     assert(proof.logical_calls == 6 && proof.native_calls == 6);
-    assert(proof.tables_offset == 0x1000 && proof.stack_offset == 0x12000);
+    assert(proof.chain_offset == 0x2000 && proof.slots_offset == 0x830);
     assert(proof.result_offset == 0x800 + 5 * 8);
-    assert(get64(frame, 0x10) == TEST_BASE + 0x1000);
+    assert(get64(frame, 0x10) == 0);
     assert(get64(frame, 0x30) == ctx.gates[KH_GATE_MASTER]);
-    assert(get64(frame, 0x58) == TEST_SDK + KH_CODE_LOAD_TABLE);
-    assert(get64(frame, 0x68) == TEST_BASE + 0x12000);
+    assert(get64(frame, 0x58) == TEST_MAIN + KH_MAIN_G1);
+    assert(get64(frame, 0x68) == TEST_BASE + 0x2000);
     for (uint32_t i = 0; i < 6; i++) {
-        uint32_t table = 0x1000 + i * 0x100, sp = 0x12000 + i * KH_FRAME_STEP;
+        uint32_t blk = proof.chain_offset + i * KH_FRAME_CALL_BYTES;
         assert(proof.logical_result_indices[i] == i);
-        assert(get64(frame, table) == TEST_BASE + table + 0x10);
-        assert(get64(frame, table + 0x78) == plan.steps[i].function);
+        assert(get64(frame, proof.slots_offset + i * 8) == plan.steps[i].function);
         assert(get64(frame, 0x800 + i * 8) == KH_FRAME_SENTINEL);
-        assert(get64(frame, sp + 8) == TEST_SDK + KH_CODE_CALL4);
-        assert(get64(frame, sp + 0xd8) == TEST_SDK + KH_CODE_SAVE_RESULT64);
-        assert(get64(frame, sp + 0x118) == TEST_BASE + 0x800 + i * 8);
-        if (i + 1 < 6) {
-            assert(get64(frame, sp + 0x108) == TEST_BASE + 0x1000 + (i + 1) * 0x100);
-            assert(get64(frame, sp + 0xe8) == plan.steps[i + 1].args[0]);
-            assert(get64(frame, sp + 0x128) == TEST_SDK + KH_CODE_LOAD_TABLE);
-        } else {
-            assert(get64(frame, sp + 0x128) == TEST_SDK + KH_CODE_EXIT);
-        }
+        assert(get64(frame, blk + 0x00) == plan.steps[i].args[0]);
+        assert(get64(frame, blk + 0x10) == plan.steps[i].args[1]);
+        assert(get64(frame, blk + 0x18) == plan.steps[i].args[2]);
+        assert(get64(frame, blk + 0x20) == plan.steps[i].args[3]);
+        assert(get64(frame, blk + 0x38) == TEST_BASE + 0x100); /* G2 store scratch */
+        assert(get64(frame, blk + 0x48) == TEST_MAIN + KH_MAIN_G2);
+        assert(get64(frame, blk + 0x60) ==
+               TEST_BASE + proof.slots_offset + i * 8 - 0x428);
+        assert(get64(frame, blk + 0x88) == TEST_MAIN + KH_MAIN_G3);
+        assert(get64(frame, blk + 0xd8) == TEST_BASE + 0x800 + i * 8);
+        assert(get64(frame, blk + 0xe8) == TEST_MAIN + KH_MAIN_STORE);
+        assert(get64(frame, blk + 0x128) == TEST_MAIN + KH_MAIN_G1);
+    }
+    /* The exit block tail-calls svcExitThread and never returns. */
+    {
+        uint32_t eblk = proof.chain_offset + 6 * KH_FRAME_CALL_BYTES;
+        assert(get64(frame, proof.slots_offset + 6 * 8) == TEST_SDK + KH_CODE_EXIT);
+        assert(get64(frame, eblk + 0x88) == TEST_MAIN + KH_MAIN_G3);
+        assert(get64(frame, eblk + 0x60) ==
+               TEST_BASE + proof.slots_offset + 6 * 8 - 0x428);
     }
 
     /* trigger: three dynamic aborts each expand into a memcpy load first. */
     assert(kh_worker_plan(&ctx, KH_ROLE_TRIGGER, &plan) == 0);
     assert(kh_plan_calls(&plan, calls, KH_FRAME_LOGICAL_MAX, &count) == 0);
     assert(count == 20);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, count, 0, frame, sizeof(frame),
-                          &proof) == 0);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, frame,
+                          sizeof(frame), &proof) == 0);
     assert(proof.logical_calls == 20 && proof.native_calls == 23);
     assert(proof.logical_result_indices[14] == 15);
     assert(proof.logical_result_indices[15] == 17);
@@ -278,56 +288,68 @@ static void test_frame_build(void) {
         uint64_t decisions[3] = {ctx.completed_decision, ctx.hole_decision,
                                  ctx.spacing_decision};
         uint32_t load = 14 + abort * 2, target = load + 1;
-        uint32_t slot = proof.stack_offset + target * KH_FRAME_STEP + 0x20;
-        assert(get64(frame, 0x1000 + load * 0x100 + 0x78) == TEST_SDK + KH_CODE_MEMCPY);
-        assert(get64(frame, proof.stack_offset + (load - 1) * KH_FRAME_STEP + 0xe8) ==
-               TEST_BASE + slot);
-        assert(get64(frame, proof.stack_offset + load * KH_FRAME_STEP + 0x10) ==
-               decisions[abort]);
-        assert(get64(frame, proof.stack_offset + load * KH_FRAME_STEP + 0x20) == 4);
-        assert(get64(frame, proof.stack_offset + target * KH_FRAME_STEP + 0x20) == 0);
+        uint32_t loadblk = proof.chain_offset + load * KH_FRAME_CALL_BYTES;
+        uint32_t targetblk = proof.chain_offset + target * KH_FRAME_CALL_BYTES;
+        assert(get64(frame, proof.slots_offset + load * 8) == TEST_SDK + KH_CODE_MEMCPY);
+        /* The load writes the decision u32 into the target's arg2 slot. */
+        assert(get64(frame, loadblk + 0x00) == TEST_BASE + targetblk + 0x18);
+        assert(get64(frame, loadblk + 0x10) == decisions[abort]);
+        assert(get64(frame, loadblk + 0x18) == 4);
+        assert(get64(frame, targetblk + 0x18) == 0);
     }
 
     /* Fixed frames use the reserved layout. */
     assert(kh_worker_plan(&ctx, KH_ROLE_COMMIT, &plan) == 0);
     assert(kh_plan_calls(&plan, calls, KH_FRAME_LOGICAL_MAX, &count) == 0);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, count, 1, frame, 0x30000, &proof) == 0);
-    assert(proof.bytes == 0x30000 && proof.stack_offset == 0x28000);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 1, frame, 0x30000,
+                          &proof) == 0);
+    assert(proof.bytes == 0x30000 && proof.chain_offset == KH_FRAME_FIXED_CHAIN);
 
-    /* A dynamic first argument patches the frame slot before its call, and
-       the first call's x0 (0x30) points at that slot. */
+    /* A dynamic first argument patches the target block's arg0 slot, and
+       the jmpbuf x25 mirror points at that slot. */
     KhFrameCall dyn0 = {ctx.memcpy_fn,
                         {ctx.trigger_input, ctx.zero_byte, ctx.hole_decision, 0},
                         1u << 0};
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &dyn0, 1, 0, frame, sizeof(frame),
-                          &proof) == 0);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &dyn0, 1, 0, frame,
+                          sizeof(frame), &proof) == 0);
     assert(proof.native_calls == 2);
-    assert(get64(frame, 0x30) == TEST_BASE + proof.stack_offset + 0xe8);
+    assert(get64(frame, 0x30) ==
+           TEST_BASE + proof.chain_offset + KH_FRAME_CALL_BYTES + 0x00);
 
     /* Every malformed frame is refused. */
-    assert(kh_frame_build(TEST_BASE + 1, TEST_SDK, calls, count, 0, frame, sizeof(frame),
+    assert(kh_frame_build(TEST_BASE + 1, TEST_MAIN, TEST_SDK, calls, count, 0, frame,
+                          sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN + 1, TEST_SDK, calls, count, 0, frame,
+                          sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK + 1, calls, count, 0, frame,
+                          sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, 0, 0, frame,
+                          sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, frame, 0x100,
                           &proof) == -1);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK + 1, calls, count, 0, frame, sizeof(frame),
-                          &proof) == -1);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, 0, 0, frame, sizeof(frame), &proof) == -1);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, count, 0, frame, 0x100, &proof) == -1);
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, calls, count, 0, NULL, sizeof(frame),
-                          &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, NULL,
+                          sizeof(frame), &proof) == -1);
     KhFrameCall bad = calls[0];
     bad.function = TEST_SDK - 4;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 0, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
+                          &proof) == -1);
     bad = calls[0];
     bad.dynamic = 1u << 0;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 1, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 1, frame, sizeof(frame),
+                          &proof) == -1);
     bad.args[0] = 0;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 0, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
+                          &proof) == -1);
     bad.args[0] = 0x1002;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 0, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
+                          &proof) == -1);
     bad.args[0] = 0x100000000ULL;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 0, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
+                          &proof) == -1);
     bad.args[0] = 0x1000;
     bad.dynamic = 1u << 4;
-    assert(kh_frame_build(TEST_BASE, TEST_SDK, &bad, 1, 0, frame, sizeof(frame), &proof) == -1);
+    assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
+                          &proof) == -1);
     assert(kh_plan_calls(&plan, calls, count - 1, &count) == -1);
 }
 

@@ -7,6 +7,7 @@
 static const uint64_t TEST_SDK = 0x50000000ULL;
 static const uint64_t TEST_ALLOC = 0x10000000ULL;
 static const uint64_t TEST_THREAD = 0x12345678ULL;
+static const uint64_t TEST_MAIN = 0x60000000ULL;
 
 static KhStateNow ready_state(void) {
     KhStateNow state;
@@ -75,6 +76,7 @@ static void test_layout(void) {
     assert(worker.start_gate == TEST_ALLOC + KH_TB_LAYOUT_GATE);
     assert(worker.done_gate == worker.start_gate + 0x10);
     assert(worker.flag == TEST_ALLOC + KH_TB_LAYOUT_FLAG);
+    assert(worker.stack == TEST_ALLOC + KH_TB_LAYOUT_STACK);
     KhTbWorker second;
     assert(kh_tb_layout(&tb, 1, &second) == 0);
     assert(second.slot == worker.slot + KH_TB_LAYOUT_SLOT_STRIDE);
@@ -205,24 +207,24 @@ static void test_plan_frame(void) {
     assert(kh_tb_plan(&tb, 1, TEST_SDK, &plan) == -1);
     assert(kh_tb_plan(&tb, 0, 0, &plan) == -1);
 
-    assert(kh_tb_frame(&tb, 0, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+    assert(kh_tb_frame(&tb, 0, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
     assert(proof.logical_calls == 3 && proof.native_calls == 3);
     assert(proof.bytes <= KH_TB_FRAME_LIMIT);
-    assert(get64(frame, 0x58) == TEST_SDK + KH_CODE_LOAD_TABLE);
-    assert(get64(frame, 0x68) == worker.frame + proof.stack_offset);
-    assert(get64(frame, 0x10) == worker.frame + proof.tables_offset);
+    assert(get64(frame, 0x58) == TEST_MAIN + KH_MAIN_G1);
+    assert(get64(frame, 0x68) == worker.frame + proof.chain_offset);
+    assert(get64(frame, 0x10) == 0);
     assert(get64(frame, 0x30) == worker.start_gate);
     /* The last logical result is the signal; the frame then exits. */
     assert(proof.logical_result_indices[2] == 2);
     assert(proof.result_offset == KH_FRAME_RESULT + 2 * 8);
 
     /* Frame build refusals: tiny buffer, no allocation, bad SDK alignment. */
-    assert(kh_tb_frame(&tb, 0, TEST_SDK, frame, 0x100, &proof) == -1);
-    assert(kh_tb_frame(&tb, 0, TEST_SDK + 1, frame, sizeof(frame), &proof) == -1);
-    assert(kh_tb_frame(&tb, 0, TEST_SDK, NULL, sizeof(frame), &proof) == -1);
+    assert(kh_tb_frame(&tb, 0, TEST_MAIN, TEST_SDK, frame, 0x100, &proof) == -1);
+    assert(kh_tb_frame(&tb, 0, TEST_MAIN, TEST_SDK + 1, frame, sizeof(frame), &proof) == -1);
+    assert(kh_tb_frame(&tb, 0, TEST_MAIN, TEST_SDK, NULL, sizeof(frame), &proof) == -1);
     KhTb fresh;
     assert(kh_tb_begin(&fresh, 1, &state) == 0);
-    assert(kh_tb_frame(&fresh, 0, TEST_SDK, frame, sizeof(frame), &proof) == -1);
+    assert(kh_tb_frame(&fresh, 0, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == -1);
 
     /* Code-pattern comparison: exact length and bytes only. */
     const uint8_t code_a[] = {1, 2, 3, 4}, code_b[] = {1, 2, 3, 4}, code_c[] = {1, 2, 9, 4};
@@ -369,7 +371,8 @@ static void test_failures(void) {
     assert(kh_tb_joined(&tb, 0, 0x55, values, KH_TB_RESULT_COUNT) == 0);
     assert(kh_tb_verified(&tb, 1, 0) == -1 && tb.failure == KH_TB_FAIL_GATE);
 
-    /* A missing result, a short result block and a differing exit value. */
+    /* A missing result and a short result block fail; a differing
+       `retval` does not (nn::os threads carry no exit value). */
     uint64_t stale[KH_TB_RESULT_COUNT] = {0, KH_FRAME_SENTINEL, 0x55};
     for (int variant = 0; variant < 3; variant++) {
         assert(kh_tb_begin(&tb, 1, &state) == 0);
@@ -387,8 +390,7 @@ static void test_failures(void) {
             assert(kh_tb_joined(&tb, 0, 0x55, values, KH_TB_RESULT_COUNT - 1) == -1 &&
                    tb.failure == KH_TB_FAIL_RESULT);
         else
-            assert(kh_tb_joined(&tb, 0, 0x54, values, KH_TB_RESULT_COUNT) == -1 &&
-                   tb.failure == KH_TB_FAIL_EXIT);
+            assert(kh_tb_joined(&tb, 0, 0x54, values, KH_TB_RESULT_COUNT) == 0);
     }
 
     /* Bounded timeout by elapsed time and by poll count. */
@@ -501,17 +503,18 @@ static void test_code_resolution(void) {
     assert(tb.phase == KH_TB_PHASE_RECHECK && tb.delta == 0x1000);
     assert(kh_tb_recheck_done(&tb, 1) == 0);
     assert(tb.phase == KH_TB_PHASE_EVENTS);
-    /* The agreed shift moves the thread/event table, not the shared memset. */
+    /* The agreed shift moves the SDK plan entries, not the shared memset
+       and not the main-module chain gadgets. */
     KhPlan plan;
     assert(kh_tb_plan(&tb, 0, TEST_SDK, &plan) == 0);
     assert(plan.steps[0].function == TEST_SDK + 0x1000 + KH_CODE_EVENT_WAIT);
     assert(plan.steps[1].function == TEST_SDK + KH_SDK_MEMSET_OFF);
     assert(plan.steps[2].function == TEST_SDK + 0x1000 + KH_CODE_EVENT_SIGNAL);
-    /* The frame's own gadgets follow the shift when it is page-aligned. */
+    /* The chain gadgets live in main: the SDK shift does not move them. */
     static uint8_t frame[KH_TB_FRAME_LIMIT];
     KhFrameProof proof;
-    assert(kh_tb_frame(&tb, 0, TEST_SDK, frame, sizeof(frame), &proof) == 0);
-    assert(get64(frame, 0x58) == TEST_SDK + 0x1000 + KH_CODE_LOAD_TABLE);
+    assert(kh_tb_frame(&tb, 0, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+    assert(get64(frame, 0x58) == TEST_MAIN + KH_MAIN_G1);
 
     /* A 4-aligned but page-unaligned shift is refused, never rounded. */
     KhTb odd;
@@ -521,7 +524,7 @@ static void test_code_resolution(void) {
     assert(kh_tb_search_found(&odd, 0x100) == 0);
     assert(kh_tb_search_found(&odd, 0x100) == 0);
     assert(odd.phase == KH_TB_PHASE_RECHECK && odd.delta == 0x100);
-    assert(kh_tb_frame(&odd, 0, TEST_SDK, frame, sizeof(frame), &proof) == -1);
+    assert(kh_tb_frame(&odd, 0, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == -1);
 
     /* A misaligned candidate or a zero shift never resolves. */
     KhTb zero;
