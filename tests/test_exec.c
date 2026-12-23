@@ -103,6 +103,20 @@ int main(void) {
     assert(result.ok && result.data0 == 0x8a);
     assert(result.object_count == 1 && result.objects[0] == 0x4242);
 
+    /* A lenient control op trusts only the transport result: some FS controls
+       (close-object) return no CMIF reply body. */
+    uint8_t raw_reply[0x80 + 0x100];
+    memset(raw_reply, 0, sizeof(raw_reply));
+    KhOp strict = {0};
+    strict.kind = KH_OP_CONTROL;
+    strict.id = 12;
+    assert(kh_exec_parse(&strict, raw_reply, sizeof(raw_reply), &result) == 0);
+    assert(!result.ok);
+    KhOp lenient = strict;
+    lenient.lenient = 1;
+    assert(kh_exec_parse(&lenient, raw_reply, sizeof(raw_reply), &result) == 0);
+    assert(result.ok);
+
     /* DOMAIN: status (0x80) then a domain reply carrying one object. */
     uint8_t domain_reply[0x80 + 0x100];
     memset(domain_reply, 0, sizeof(domain_reply));
