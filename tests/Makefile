@@ -20,6 +20,9 @@ test_exec: test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/exec.h $(KH)/cmif.h
 test_app_session: test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/app_session.h $(KH)/exec.h
 	$(CC) $(CFLAGS) -o $@ test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c
 
+test_domain: test_domain.c $(KH)/domain.c $(KH)/cmif.c $(KH)/domain.h $(KH)/cmif.h
+	$(CC) $(CFLAGS) -o $@ test_domain.c $(KH)/domain.c $(KH)/cmif.c
+
 test_%: test_%.c $(KH)/%.c
 	$(CC) $(CFLAGS) -o $@ $< $(KH)/$*.c
 
