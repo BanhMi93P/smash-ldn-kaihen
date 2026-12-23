@@ -26,6 +26,9 @@ test_domain: test_domain.c $(KH)/domain.c $(KH)/cmif.c $(KH)/domain.h $(KH)/cmif
 test_root_session: test_root_session.c $(KH)/root_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/transport.c
 	$(CC) $(CFLAGS) -o $@ test_root_session.c $(KH)/root_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/transport.c
 
+test_manifest: test_manifest.c $(KH)/manifest.c $(KH)/manifest.h
+	$(CC) $(CFLAGS) -o $@ test_manifest.c $(KH)/manifest.c
+
 test_%: test_%.c $(KH)/%.c
 	$(CC) $(CFLAGS) -o $@ $< $(KH)/$*.c
 
