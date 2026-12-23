@@ -153,13 +153,17 @@ period read did not qualify: keep the log and stop.
 Owner-run hardware check for M2d (same run, after the M2b lines):
 
 ```
-KAIHEN: M2d thread bring-up start workers=1 job=<n> base=<16 hex digits>
+KAIHEN: M2d thread bring-up start workers=1 job=<n> base=<16 hex> end=<16 hex> malloc=<16 hex> size=0x80000
 KAIHEN: M2d worker 0 thread=<16 hex digits>
 KAIHEN: M2d worker 0 joined retval=<16 hex digits>
 KAIHEN: M2d worker 0 verified flag=01 gate=01
 KAIHEN: M2d thread bring-up done workers=1 joined=1
 KAIHEN: M2d threads ok (1/1 joined)
 ```
+
+The first M2d job reads every SDK entry point it will call and compares the
+code against `sdk_constants.h` before any call; a mismatch logs
+`KAIHEN: M2d code mismatch <name> at sdk+0x...` and stops with nothing called.
 
 With `threads=13` the last line reads `(13/13 joined)` and one thread/join/
 verify group appears per worker. A `KAIHEN: M2d failed at ...` line, a `STATE IS

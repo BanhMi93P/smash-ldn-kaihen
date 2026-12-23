@@ -67,6 +67,7 @@ static void test_layout(void) {
     assert(kh_tb_begin(&tb, 2, &state) == 0);
     assert(kh_tb_layout(&tb, 0, &worker) == -1); /* no allocation yet */
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(tb.allocation_base == TEST_ALLOC);
     assert(kh_tb_layout(&tb, 0, &worker) == 0);
     assert(worker.frame == TEST_ALLOC + KH_TB_LAYOUT_FRAME);
@@ -138,6 +139,7 @@ static void test_plan_frame(void) {
     KhFrameProof proof;
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_layout(&tb, 0, &worker) == 0);
 
     assert(kh_tb_plan(&tb, 0, TEST_SDK, &plan) == 0);
@@ -170,6 +172,15 @@ static void test_plan_frame(void) {
     KhTb fresh;
     assert(kh_tb_begin(&fresh, 1, &state) == 0);
     assert(kh_tb_frame(&fresh, 0, TEST_SDK, frame, sizeof(frame), &proof) == -1);
+
+    /* Code-pattern comparison: exact length and bytes only. */
+    const uint8_t code_a[] = {1, 2, 3, 4}, code_b[] = {1, 2, 3, 4}, code_c[] = {1, 2, 9, 4};
+    assert(kh_tb_code_matches(code_a, 4, code_b, 4));
+    assert(!kh_tb_code_matches(code_a, 4, code_c, 4));
+    assert(!kh_tb_code_matches(code_a, 4, code_b, 3));
+    assert(!kh_tb_code_matches(code_a, 0, code_b, 0));
+    assert(!kh_tb_code_matches(NULL, 4, code_b, 4));
+    assert(!kh_tb_code_matches(code_a, 4, NULL, 4));
 }
 
 static void test_sequence(void) {
@@ -183,6 +194,7 @@ static void test_sequence(void) {
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_step(&tb, &step) == 0 && step.phase == KH_TB_PHASE_EVENTS);
     run_one(&tb);
     assert(kh_tb_done(&tb));
@@ -196,6 +208,7 @@ static void test_thirteen(void) {
     KhStateNow state = ready_state();
     assert(kh_tb_begin(&tb, KH_TB_MAX, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     for (uint32_t i = 0; i < KH_TB_MAX; i++) {
         assert(tb.current == i && tb.phase == KH_TB_PHASE_EVENTS);
         run_one(&tb);
@@ -214,27 +227,35 @@ static void test_failures(void) {
     /* Event/frame chain failures. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_CODE);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_EVENTS);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_FRAME);
 
     /* Thread creation checks: error code, pointer range/alignment, early gate. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 1, TEST_THREAD, KH_FRAME_SENTINEL) == -1);
     assert(tb.failure == KH_TB_FAIL_CREATE);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, 9, KH_FRAME_SENTINEL) == -1);
     assert(tb.failure == KH_TB_FAIL_THREAD);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, 0) == -1);
@@ -243,6 +264,7 @@ static void test_failures(void) {
     /* Signal, poll, join, flag and gate failures. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -250,6 +272,7 @@ static void test_failures(void) {
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -258,6 +281,7 @@ static void test_failures(void) {
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -269,6 +293,7 @@ static void test_failures(void) {
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -279,6 +304,7 @@ static void test_failures(void) {
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -292,6 +318,7 @@ static void test_failures(void) {
     for (int variant = 0; variant < 3; variant++) {
         assert(kh_tb_begin(&tb, 1, &state) == 0);
         assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+        assert(kh_tb_code_ready(&tb, 1) == 0);
         assert(kh_tb_events_ready(&tb, 1) == 0);
         assert(kh_tb_frame_written(&tb, 1) == 0);
         assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -311,6 +338,7 @@ static void test_failures(void) {
     /* Bounded timeout by elapsed time and by poll count. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -320,6 +348,7 @@ static void test_failures(void) {
     assert(tb.failure == KH_TB_FAIL_TIMEOUT);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -333,9 +362,11 @@ static void test_failures(void) {
 }
 
 static void test_names(void) {
+    assert(strcmp(kh_tb_phase_name(KH_TB_PHASE_CODE), "code") == 0);
     assert(strcmp(kh_tb_phase_name(KH_TB_PHASE_TRYWAIT), "trywait") == 0);
     assert(strcmp(kh_tb_phase_name(KH_TB_PHASE_DONE), "done") == 0);
     assert(strcmp(kh_tb_failure_name(KH_TB_FAIL_NONE), "none") == 0);
+    assert(strcmp(kh_tb_failure_name(KH_TB_FAIL_CODE), "SDK code pattern differs") == 0);
     assert(strcmp(kh_tb_failure_name(KH_TB_FAIL_TIMEOUT), "join timeout") == 0);
     assert(strcmp(kh_tb_phase_name((KhTbPhase)99), "?") == 0);
     assert(strcmp(kh_tb_failure_name((KhTbFailure)99), "?") == 0);
