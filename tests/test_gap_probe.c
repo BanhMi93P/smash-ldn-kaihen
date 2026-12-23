@@ -281,6 +281,36 @@ static void test_address_window(void) {
     assert(kh_address_restore_reasons(original, restored, LEN, 1) != 0);
     restored[5] ^= 1;
     assert(kh_address_restore_reasons(original, restored, LEN, 0) != 0);
+
+    /* The saved address proof runs through kh_verify_proof(), as upstream's
+       verifyProof() does before the memory controller starts. */
+    static uint8_t p_original[LEN], p_repeated[LEN], p_ordinary[LEN];
+    static uint8_t p_changed[LEN], p_restored[LEN];
+    memset(p_original, 0x11, LEN);
+    memset(p_repeated, 0x11, LEN);
+    memset(p_ordinary, 0x22, LEN);
+    memcpy(p_changed, p_original, LEN);
+    memcpy(p_restored, p_original, LEN);
+    KhProofData proof;
+    memset(&proof, 0, sizeof(proof));
+    proof.target = 0x400000000ULL;
+    proof.write_address = 0x400000100ULL;
+    proof.write_marker = "00112233445566778899aabbccddeeff";
+    proof.block_size = 0x4000;
+    proof.original = p_original;
+    proof.repeated = p_repeated;
+    proof.ordinary = p_ordinary;
+    proof.changed = p_changed;
+    proof.restored = p_restored;
+    uint8_t p_marker[16];
+    for (int i = 0; i < 16; i++) sscanf(proof.write_marker + i * 2, "%2hhx", &p_marker[i]);
+    memcpy(p_changed + 0x100, p_marker, sizeof(p_marker));
+    KhGapProbe probe;
+    kh_gap_init(&probe);
+    assert(kh_gap_address_proof(&probe, 1, 0, 0, &proof) == 0 && probe.address_completed);
+    proof.write_result = 1;
+    assert(kh_gap_address_proof(&probe, 1, 0, 0, &proof) != 0 && !probe.address_completed);
+    assert(kh_gap_address_proof(&probe, 1, 0, 0, NULL) != 0);
 }
 
 static void test_failure_paths(void) {
