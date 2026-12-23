@@ -103,6 +103,10 @@ stage (0 = full pipeline), then **A** to run. M0 currently runs the primitive
 self-test only; FS acquisition, RO install, staging and HEN start follow in
 later milestones.
 
+M1 adds the bulk transport: the NRO streams a pattern into a staging buffer in
+Smash over LDN, reads every chunk back and reports the measured rate. Tune it
+with `sdmc:/switch/kaihen.cfg` (`bulk_size=0x4000`, `pace=3`, `dup=1`).
+
 ## Notes
 
 - No Nintendo keys, NSO/ELF dumps or game content are included in this repository; offsets are

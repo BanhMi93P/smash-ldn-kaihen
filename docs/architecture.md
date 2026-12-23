@@ -78,3 +78,7 @@ The port re-implements upstream `kurumuz/ns2jb`'s host orchestration as SW1
 NRO stages (`exploit/kaihen/`), driving the Smash worker with the same
 primitives ns2jb's app worker exposes. Stage records are mirrored to the SD
 log. The full design is in `docs/superpowers/specs/2026-12-23-kaihen-port-design.md`.
+
+The M1 bulk transport streams pattern data into a staging buffer in Smash and
+reads it back in 0x1000 chunks; its throughput is measured per run and can be
+tuned through `sdmc:/switch/kaihen.cfg`.
