@@ -38,15 +38,28 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) == 0);
     assert(root.clone == 0x200 && app.handle_count == 2);
 
-    /* Second clone reaches the wanted count, then the root closes and its
-       handle leaves the set while the clones remain for cleanup. */
+    /* Second clone reaches the wanted count, then storage opens through the
+       domain, its size is read, and the handles close in order. */
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL);
     r = (KhOpResult){.id = op.id, .ok = 1, .objects = {0x300}, .object_count = 1};
+    assert(kh_root_deliver(&root, &r) == 0);
+
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_DOMAIN && op.handle == 0x100);
+    r = (KhOpResult){.id = op.id, .ok = 1, .objects = {0x400}, .object_count = 1};
+    assert(kh_root_deliver(&root, &r) == 0);
+    assert(root.storage == 0x400);
+
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_IPC && op.handle == 0x400);
+    r = (KhOpResult){.id = op.id, .ok = 1, .data0 = 0x191906b0};
+    assert(kh_root_deliver(&root, &r) == 0);
+    assert(root.storage_size == 0x191906b0);
+
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x400);
+    r = (KhOpResult){.id = op.id, .ok = 1};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x100);
     r = (KhOpResult){.id = op.id, .ok = 1};
     assert(kh_root_deliver(&root, &r) == 0);
-    assert(app.handle_count == 2);
     assert(kh_root_step(&root, &op) == 1); /* done */
 
     /* A failed step poisons the session. */
