@@ -47,6 +47,9 @@ test_gate: test_gate.c $(KH)/gate.c $(KH)/worker.c $(KH)/local_release.c $(KH)/g
 test_worker_set: test_worker_set.c $(KH)/worker_set.c $(KH)/worker.c $(KH)/local_release.c $(KH)/worker_set.h $(KH)/worker.h
 	$(CC) $(CFLAGS) -o $@ test_worker_set.c $(KH)/worker_set.c $(KH)/worker.c $(KH)/local_release.c
 
+test_thread_bringup: test_thread_bringup.c $(KH)/thread_bringup.c $(KH)/worker.c $(KH)/local_release.c $(KH)/state.c $(KH)/thread_bringup.h $(KH)/worker.h
+	$(CC) $(CFLAGS) -o $@ test_thread_bringup.c $(KH)/thread_bringup.c $(KH)/worker.c $(KH)/local_release.c $(KH)/state.c
+
 test_manifest: test_manifest.c $(KH)/manifest.c $(KH)/manifest.h
 	$(CC) $(CFLAGS) -o $@ test_manifest.c $(KH)/manifest.c
 
