@@ -162,8 +162,15 @@ KAIHEN: M2d threads ok (1/1 joined)
 ```
 
 The first M2d job reads every SDK entry point it will call and compares the
-code against `sdk_constants.h` before any call; a mismatch logs
-`KAIHEN: M2d code mismatch <name> at sdk+0x...` and stops with nothing called.
+code against `sdk_constants.h` before any call. On a mismatch the bridge
+searches a bounded window around each expected offset, keeps only deltas that
+are unique and 4-aligned, and applies a shift only if every found entry agrees
+on one nonzero delta; it then re-reads all of them exactly at the shifted
+addresses before calling anything. The log shows one
+`KAIHEN: M2d search <name> expected=... matches=... found=... delta=...` line
+per entry and `KAIHEN: M2d sdk delta=0x... (n/11 verified)` when a shift is
+applied. Disagreement, ambiguity or a failed recheck stops the run with
+`KAIHEN: M2d failed at ...: no unique SDK table shift`.
 
 With `threads=13` the last line reads `(13/13 joined)` and one thread/join/
 verify group appears per worker. A `KAIHEN: M2d failed at ...` line, a `STATE IS
