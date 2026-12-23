@@ -66,7 +66,7 @@ static void test_layout(void) {
     KhTbWorker worker;
     assert(kh_tb_begin(&tb, 2, &state) == 0);
     assert(kh_tb_layout(&tb, 0, &worker) == -1); /* no allocation yet */
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(tb.allocation_base == TEST_ALLOC);
     assert(kh_tb_layout(&tb, 0, &worker) == 0);
     assert(worker.frame == TEST_ALLOC + KH_TB_LAYOUT_FRAME);
@@ -84,24 +84,44 @@ static void test_layout(void) {
     /* The malloc pointer is aligned up and the usable size shrinks. */
     KhTb aligned;
     assert(kh_tb_begin(&aligned, 1, &state) == 0);
-    assert(kh_tb_allocated(&aligned, TEST_ALLOC + 8, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&aligned, TEST_ALLOC + 8, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(aligned.allocation_base == TEST_ALLOC + 0x1000);
     assert(aligned.allocation_bytes == KH_TB_ALLOCATION_BYTES - 0xff8);
 
     /* Zero, short and overflowing allocations are refused. */
     KhTb bad;
     assert(kh_tb_begin(&bad, 1, &state) == 0);
-    assert(kh_tb_allocated(&bad, 0, KH_TB_ALLOCATION_BYTES) == -1);
+    assert(kh_tb_allocated(&bad, 0, KH_TB_ALLOCATION_BYTES, 0, 0) == -1);
     assert(kh_tb_failed(&bad) && bad.failure == KH_TB_FAIL_ALLOC);
     assert(kh_tb_begin(&bad, 1, &state) == 0);
-    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_LAYOUT_BYTES - 1) == -1);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_LAYOUT_BYTES - 1, 0, 0) == -1);
     assert(kh_tb_begin(&bad, 1, &state) == 0);
-    assert(kh_tb_allocated(&bad, TEST_ALLOC + 8, KH_TB_LAYOUT_BYTES) == -1);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC + 8, KH_TB_LAYOUT_BYTES, 0, 0) == -1);
     /* A second allocation is out of order. */
     assert(kh_tb_begin(&bad, 1, &state) == 0);
-    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
-    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == -1);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == -1);
     assert(bad.failure == KH_TB_FAIL_STEP);
+
+    /* The malloc pointer itself is 8-aligned. */
+    assert(kh_tb_begin(&bad, 1, &state) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC + 4, KH_TB_ALLOCATION_BYTES, 0, 0) == -1);
+    assert(bad.failure == KH_TB_FAIL_ALLOC);
+
+    /* The allocation must stay clear of a live range (the worker allocation). */
+    assert(kh_tb_begin(&bad, 1, &state) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES,
+                          TEST_ALLOC + 0x1000, 0x20000) == -1);
+    assert(bad.failure == KH_TB_FAIL_OVERLAP);
+    assert(kh_tb_begin(&bad, 1, &state) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES,
+                          TEST_ALLOC + KH_TB_LAYOUT_BYTES, 0x20000) == 0);
+    assert(bad.allocation_base == TEST_ALLOC);
+    /* An excluded range that wraps is refused, not treated as empty. */
+    assert(kh_tb_begin(&bad, 1, &state) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES,
+                          0xfffffffffffff000ULL, 0x2000) == -1);
+    assert(bad.failure == KH_TB_FAIL_OVERLAP);
 }
 
 static void test_plan_frame(void) {
@@ -112,7 +132,7 @@ static void test_plan_frame(void) {
     static uint8_t frame[KH_TB_FRAME_LIMIT];
     KhFrameProof proof;
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_layout(&tb, 0, &worker) == 0);
 
     assert(kh_tb_plan(&tb, 0, TEST_SDK, &plan) == 0);
@@ -157,7 +177,7 @@ static void test_sequence(void) {
     assert(kh_tb_events_ready(&tb, 1) == -1 && tb.failure == KH_TB_FAIL_STEP);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_step(&tb, &step) == 0 && step.phase == KH_TB_PHASE_EVENTS);
     run_one(&tb);
     assert(kh_tb_done(&tb));
@@ -170,7 +190,7 @@ static void test_thirteen(void) {
     KhTb tb;
     KhStateNow state = ready_state();
     assert(kh_tb_begin(&tb, KH_TB_MAX, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     for (uint32_t i = 0; i < KH_TB_MAX; i++) {
         assert(tb.current == i && tb.phase == KH_TB_PHASE_EVENTS);
         run_one(&tb);
@@ -188,28 +208,28 @@ static void test_failures(void) {
 
     /* Event/frame chain failures. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_EVENTS);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_FRAME);
 
     /* Thread creation checks: error code, pointer range/alignment, early gate. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 1, TEST_THREAD, KH_FRAME_SENTINEL) == -1);
     assert(tb.failure == KH_TB_FAIL_CREATE);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, 9, KH_FRAME_SENTINEL) == -1);
     assert(tb.failure == KH_TB_FAIL_THREAD);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, 0) == -1);
@@ -217,14 +237,14 @@ static void test_failures(void) {
 
     /* Signal, poll, join, flag and gate failures. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
     assert(kh_tb_signaled(&tb, 0) == -1 && tb.failure == KH_TB_FAIL_SIGNAL);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -232,7 +252,7 @@ static void test_failures(void) {
     assert(kh_tb_polled(&tb, 2, 0) == -1 && tb.failure == KH_TB_FAIL_POLL);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -243,7 +263,7 @@ static void test_failures(void) {
            tb.failure == KH_TB_FAIL_JOIN);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -253,7 +273,7 @@ static void test_failures(void) {
     assert(kh_tb_verified(&tb, 0, 1) == -1 && tb.failure == KH_TB_FAIL_FLAG);
 
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -266,7 +286,7 @@ static void test_failures(void) {
     uint64_t stale[KH_TB_RESULT_COUNT] = {0, KH_FRAME_SENTINEL, 0x55};
     for (int variant = 0; variant < 3; variant++) {
         assert(kh_tb_begin(&tb, 1, &state) == 0);
-        assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+        assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
         assert(kh_tb_events_ready(&tb, 1) == 0);
         assert(kh_tb_frame_written(&tb, 1) == 0);
         assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -285,7 +305,7 @@ static void test_failures(void) {
 
     /* Bounded timeout by elapsed time and by poll count. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
@@ -294,7 +314,7 @@ static void test_failures(void) {
     assert(kh_tb_polled(&tb, 0, KH_TB_JOIN_TIMEOUT_MS) == -1);
     assert(tb.failure == KH_TB_FAIL_TIMEOUT);
     assert(kh_tb_begin(&tb, 1, &state) == 0);
-    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_events_ready(&tb, 1) == 0);
     assert(kh_tb_frame_written(&tb, 1) == 0);
     assert(kh_tb_created(&tb, 0, TEST_THREAD, KH_FRAME_SENTINEL) == 0);
