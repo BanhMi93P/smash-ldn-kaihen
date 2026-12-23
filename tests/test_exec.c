@@ -183,6 +183,13 @@ int main(void) {
     assert(result.ok && result.value == 0 && result.data_len == 4);
     assert(result.data[0] == 0x11 && result.data[3] == 0x44);
 
+    /* A transport-clean read with an unparseable reply header still counts:
+       the caller verifies the bytes against poison and the plain-session read. */
+    uint8_t junk_reply[0x180 + 8];
+    memset(junk_reply, 0, sizeof(junk_reply));
+    assert(kh_exec_parse(&storage, junk_reply, sizeof(junk_reply), &result) == 0);
+    assert(result.ok && result.data_len == 4);
+
     puts("test_exec: ok");
     return 0;
 }

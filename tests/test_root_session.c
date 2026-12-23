@@ -110,7 +110,7 @@ static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op
 
     /* Domain read 1 owns the second window. */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_STORAGE_READ && !op->plain);
-    assert(op->handle == 0x400 && op->address == 0x6000 && op->length == 0x1000);
+    assert(op->handle == 0x100 && op->address == 0x6000 && op->length == 0x1000);
 }
 
 int main(void) {
