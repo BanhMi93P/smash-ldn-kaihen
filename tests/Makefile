@@ -44,6 +44,9 @@ test_local_release: test_local_release.c $(KH)/local_release.c $(KH)/worker.c $(
 test_gate: test_gate.c $(KH)/gate.c $(KH)/worker.c $(KH)/local_release.c $(KH)/gate.h $(KH)/worker.h
 	$(CC) $(CFLAGS) -o $@ test_gate.c $(KH)/gate.c $(KH)/worker.c $(KH)/local_release.c
 
+test_worker_set: test_worker_set.c $(KH)/worker_set.c $(KH)/worker.c $(KH)/local_release.c $(KH)/worker_set.h $(KH)/worker.h
+	$(CC) $(CFLAGS) -o $@ test_worker_set.c $(KH)/worker_set.c $(KH)/worker.c $(KH)/local_release.c
+
 test_manifest: test_manifest.c $(KH)/manifest.c $(KH)/manifest.h
 	$(CC) $(CFLAGS) -o $@ test_manifest.c $(KH)/manifest.c
 
