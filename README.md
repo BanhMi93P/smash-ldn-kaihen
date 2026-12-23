@@ -133,8 +133,9 @@ polling, `join`, and light-event signal/wait. Each worker runs a trivial plan
 (wait on its start gate, set its flag byte, signal its done gate, exit); the
 bridge joins it with a 15 s bound and checks the flag and gate bytes before
 starting the next one. The bring-up layout is carved out of the single worker
-allocation that job 1 already owns (`worker+0x20000`), so no second `malloc`
-runs on the exploit path. `threads` in `sdmc:/switch/kaihen.cfg` selects how
+allocation that job 1 already owns (`worker+0x20000`) and validated against the
+raw malloc block, headroom included, so no second `malloc` runs on the exploit
+path. `threads` in `sdmc:/switch/kaihen.cfg` selects how
 many workers run (1..13, `0` disables; default 1). It only runs once the safety
 state is READY and marks the state UNSAFE on any failure, so a bad run stops
 with no further writes and a reboot restores the console.

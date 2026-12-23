@@ -130,6 +130,57 @@ static void test_layout(void) {
     assert(bad.allocation_base == TEST_ALLOC + 0x20000);
 }
 
+static void test_carve(void) {
+    KhTb tb;
+    KhStateNow state = ready_state();
+
+    /* Aligned malloc: the whole 0x60000 after the worker is available. */
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x80000, 0x20000, TEST_ALLOC, 0x20000) == 0);
+    assert(tb.allocation_base == TEST_ALLOC + 0x20000);
+    assert(tb.allocation_bytes == 0x60000);
+
+    /* A malloc 0xc80 into a page (headroom 0x380, the hardware case): the
+       headroom is subtracted from the carve instead of overrunning. */
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC + 0xc80, 0x80000, 0x20000,
+                       TEST_ALLOC + 0x1000, 0x20000) == 0);
+    assert(tb.allocation_base == TEST_ALLOC + 0x1000 + 0x20000);
+    assert(tb.allocation_bytes == 0x80000 - 0x380 - 0x20000);
+    assert(tb.allocation_base + tb.allocation_bytes ==
+           TEST_ALLOC + 0xc80 + 0x80000);
+
+    /* The last byte of the raw block is never claimed: exactly enough passes,
+       one byte less fails instead of overrunning. */
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC + 8, 0x20000 + 0xff8 + 0x50000 - 1, 0x20000,
+                       0, 0) == -1);
+    assert(tb.failure == KH_TB_FAIL_ALLOC);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC + 8, 0x20000 + 0xff8 + 0x50000, 0x20000,
+                       0, 0) == 0);
+    assert(tb.allocation_base == TEST_ALLOC + 0x1000 + 0x20000);
+    assert(tb.allocation_bytes == 0x50000);
+
+    /* Offset alignment, raw size, pointer alignment and phase are enforced. */
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x80000, 0x20001, 0, 0) == -1);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x10000, 0x20000, 0, 0) == -1);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, 0, 0x80000, 0x20000, 0, 0) == -1);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC + 4, 0x80000, 0x20000, 0, 0) == -1);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x80000, 0x20000,
+                       TEST_ALLOC + 0x1000, 0x20000) == -1);
+    assert(tb.failure == KH_TB_FAIL_OVERLAP);
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x80000, 0x20000, 0, 0) == 0);
+    assert(kh_tb_carve(&tb, TEST_ALLOC, 0x80000, 0x20000, 0, 0) == -1);
+    assert(tb.failure == KH_TB_FAIL_STEP);
+}
+
 static void test_plan_frame(void) {
     KhTb tb;
     KhStateNow state = ready_state();
@@ -501,6 +552,7 @@ static void test_code_resolution(void) {
 int main(void) {
     test_begin();
     test_layout();
+    test_carve();
     test_plan_frame();
     test_sequence();
     test_thirteen();
