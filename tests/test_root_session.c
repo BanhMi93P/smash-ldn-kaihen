@@ -48,23 +48,17 @@ static void finish_plain(KhRootSession *root, KhAppSession *app, KhOp *op,
     r.data = bytes;
     r.data_len = len;
     assert(kh_root_deliver(root, &r) == 0);
-    assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_CLOSE && op->handle == 0x400);
-    r = ok(op);
-    assert(kh_root_deliver(root, &r) == 0);
-    assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_CLOSE && op->handle == 0x100);
-    r = ok(op);
-    assert(kh_root_deliver(root, &r) == 0 && app->handle_count == 0);
+    (void)app; /* the plain handles stay owned for the later read windows */
 }
 
 /* Domain session up to (not including) the first domain read. Assumes the
    plain-session script already ran. */
 static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op) {
-    assert(app->handle_count == 0); /* the plain session closed everything */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_GETSVC);
     KhOpResult r = ok(op);
     r.handle = 0x100;
     assert(kh_root_deliver(root, &r) == 0);
-    assert(root->root == 0x100 && app->handle_count == 1);
+    assert(root->root == 0x100 && app->handle_count == 3);
 
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_IPC && op->handle == 0x100);
     r = ok(op);
@@ -85,14 +79,14 @@ static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op
     r.objects[0] = 0x200;
     r.object_count = 1;
     assert(kh_root_deliver(root, &r) == 0);
-    assert(root->clone == 0x200 && app->handle_count == 2);
+    assert(root->clone == 0x200 && app->handle_count == 4);
 
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_CONTROL);
     r = ok(op);
     r.objects[0] = 0x300;
     r.object_count = 1;
     assert(kh_root_deliver(root, &r) == 0);
-    assert(app->handle_count == 3);
+    assert(app->handle_count == 5);
 
     /* Storage opens through the domain, then its size is read. */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_DOMAIN && op->handle == 0x100);
@@ -100,7 +94,7 @@ static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op
     r.objects[0] = 0x400;
     r.object_count = 1;
     assert(kh_root_deliver(root, &r) == 0);
-    assert(root->storage == 0x400 && app->handle_count == 4);
+    assert(root->storage == 0x400 && app->handle_count == 6);
 
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_DOMAIN && op->handle == 0x100);
     r = ok(op);
