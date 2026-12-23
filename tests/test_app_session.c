@@ -62,6 +62,12 @@ int main(void) {
     assert(app.handle_count == 0); /* a failed GETSVC registers no handle */
     assert(kh_app_bringup(&app, &step) != 0);
 
+    /* A session with no queue fails closed instead of dereferencing NULL. */
+    KhAppSession null_session;
+    kh_app_init(&null_session, NULL);
+    assert(kh_app_open_service(&null_session, "fsp-srv") != 0);
+    assert(null_session.failed);
+
     puts("test_app_session: ok");
     return 0;
 }
