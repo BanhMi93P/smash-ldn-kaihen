@@ -192,6 +192,45 @@ int main(void) {
     assert(!d.terminal_aborted && !d.cleanup_eligible);
     assert(d.reasons & KH_REASON_TERMINAL_NOT_ABORTED);
 
+    /* hasWindow: restored, not aborted, all pending, margin, pre-release. */
+    KhPositiveRow window;
+    memset(&window, 0, sizeof(window));
+    window.restored = 1;
+    window.all_pending = 1;
+    window.receive_order_margin_us = 300;
+    window.pre_release_used = 0x2600;
+    assert(kh_has_window(&window));
+    window.trigger_aborted = 1;
+    assert(!kh_has_window(&window));
+    window.trigger_aborted = 0;
+    window.receive_order_margin_us = 299;
+    assert(!kh_has_window(&window));
+    window.receive_order_margin_us = 300;
+    window.pre_release_used = 0x25ff;
+    assert(!kh_has_window(&window));
+
+    /* retryWave streak loop. */
+    KhStreakState streak = {0, 0};
+    KhPositiveRow unselected = window;
+    unselected.pre_release_used = 0x2600;
+    assert(kh_retry_wave_step(&unselected, "extent-present", &streak, 2, 2) == KH_WAVE_CONTINUE);
+    assert(kh_retry_wave_step(&unselected, "extent-present", &streak, 2, 2) == KH_WAVE_STOP_EXTENT);
+
+    KhStreakState streak2 = {0, 0};
+    KhPositiveRow unchanged = window;
+    unchanged.pre_release_used = 0x2600;
+    unchanged.canary_type_present = 1;
+    unchanged.canary_type = 1;
+    assert(kh_retry_wave_step(&unchanged, "positive", &streak2, 2, 2) == KH_WAVE_CONTINUE);
+    assert(kh_retry_wave_step(&unchanged, "positive", &streak2, 2, 2) == KH_WAVE_STOP_CANARY);
+
+    KhPositiveRow qualified = window;
+    qualified.pre_release_used = 0x2600;
+    assert(kh_retry_wave_step(&qualified, "positive", &streak2, 2, 2) == KH_WAVE_RETURN);
+    KhPositiveRow no_window = qualified;
+    no_window.restored = 0;
+    assert(kh_retry_wave_step(&no_window, "positive", &streak2, 2, 2) == KH_WAVE_CONTINUE);
+
     puts("test_positive: ok");
     return 0;
 }
