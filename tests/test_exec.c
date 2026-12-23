@@ -29,6 +29,10 @@ int main(void) {
     assert(kh_exec_next(&exec, &out) == 0 && out.id == 7 && out.kind == KH_OP_GETSVC);
     assert(kh_exec_next(&exec, &out) == 0 && out.id == 8 && out.kind == KH_OP_CLOSE);
     assert(kh_exec_next(&exec, &out) == 1);
+    assert(kh_exec_last(&exec, &out) == 0 && out.id == 8);
+    KhExec none;
+    kh_exec_init(&none);
+    assert(kh_exec_last(&none, &out) == 1);
 
     /* Queue overflow fails instead of wrapping. */
     kh_exec_init(&exec);
