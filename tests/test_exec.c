@@ -142,6 +142,7 @@ int main(void) {
     KhOp storage = {0};
     storage.kind = KH_OP_STORAGE_READ;
     storage.id = 13;
+    storage.length = 4;
     assert(kh_exec_parse(&storage, read_reply, sizeof(read_reply), &result) == 0);
     assert(result.ok && result.data_len == 4);
     assert(result.data[0] == 0xaa && result.data[3] == 0xdd);
