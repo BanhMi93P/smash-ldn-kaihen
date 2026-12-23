@@ -1,0 +1,4 @@
+{
+  "retStub": {"offset": 4096, "bytes": "c0035fd6"},
+  "allocate": {"offset": 8192, "bytes": "fd7bbca9"}
+}

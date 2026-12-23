@@ -13,6 +13,7 @@ test_%: test_%.c $(KH)/%.c
 
 check: all
 	@for t in $(TESTS); do ./$$t || exit 1; done
+	python3 test_gen_sdk_header.py
 
 clean:
 	rm -f $(TESTS)
