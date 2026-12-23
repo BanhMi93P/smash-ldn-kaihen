@@ -89,11 +89,19 @@ Validated on hardware (Switch 2, Smash 13.0.5):
 
 Not included (explicitly out of scope / deferred):
 
-- `fsp-srv` cache-alias heap race and PID promotion / kaiHEN privilege escalation
+- `fsp-srv` cache-alias heap race and PID promotion / kaiHEN privilege escalation -
+  in progress: see `docs/superpowers/specs/2026-12-23-kaihen-port-design.md`
 - save-slot persistence, HTTP eval server, in-game overlay/UI
 - save/Mii/stage-data parser exploitation (no script/code loader in Smash save data)
 - remote PC control endpoint while SW1 is in LDN (removed; the held UDP endpoint is no longer part
   of the exploit)
+
+### kaiHEN port mode
+
+Press **X** on the main screen to select the kaiHEN port, Up/Down to choose a
+stage (0 = full pipeline), then **A** to run. M0 currently runs the primitive
+self-test only; FS acquisition, RO install, staging and HEN start follow in
+later milestones.
 
 ## Notes
 

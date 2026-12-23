@@ -71,3 +71,10 @@ The `.data` zero gap `main+0x4f3150b..0x4f35000` is used as scratch:
 
 Worker allocation layout: IPC buffer at `+0x0000`, thread stack `+0x1000`, ThreadType `+0x2000`,
 jmp_buf `+0x2200`, inetaddr `+0x2380`, ROP chain `+0x10000`, template `+0x18000`.
+
+## kaiHEN port
+
+The port re-implements upstream `kurumuz/ns2jb`'s host orchestration as SW1
+NRO stages (`exploit/kaihen/`), driving the Smash worker with the same
+primitives ns2jb's app worker exposes. Stage records are mirrored to the SD
+log. The full design is in `docs/superpowers/specs/2026-12-23-kaihen-port-design.md`.

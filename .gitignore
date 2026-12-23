@@ -27,3 +27,8 @@ __pycache__/
 *.log
 *.bin
 ldn_exfil.bin
+
+# Host test binaries
+tests/test_stage
+tests/test_safety
+tests/test_report
