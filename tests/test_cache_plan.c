@@ -54,6 +54,35 @@ int main(void) {
     assert(kh_signed_cache_plan(&plan, 0x400000000ULL, 0x1000, 0x28000) != 0);
     assert(kh_signed_cache_plan(&plan, 0x400000000ULL, 0x191906b0, 0x1234) != 0);
 
+    /* lowerWindow: differential vectors from upstream. */
+    KhCachePlan lower;
+    uint64_t pointers1[2] = {0x300000000ULL, 0x350000000ULL};
+    assert(kh_lower_window(&lower, 0x400000000ULL, 0x191906b0ULL, 0x28000, pointers1, 2) == 0);
+    assert(lower.lower_prefix == 67010560ULL);
+    assert(lower.proposed_start == 17112858624ULL);
+    assert(lower.read_offset == 67010624ULL);
+    assert(lower.base == 0x81c20105010280c2ULL);
+    assert(lower.entry_offset == -9096707193444433662LL);
+    assert(lower.address_bias == 17112858560ULL);
+    char lower_hex[0x28 * 2 + 1];
+    to_hex(lower.bytes, sizeof(lower.bytes), lower_hex);
+    assert(strcmp(lower_hex,
+                  "020101050101c2817e7e7e7e7e7e7e7e01010101414141414141414141414141c28002010501c281") == 0);
+
+    uint64_t pointers2[1] = {0x300000000ULL};
+    assert(kh_lower_window(&lower, 0x400000000ULL, 0x191906b0ULL, 0x500000, pointers2, 1) == 0);
+    assert(lower.lower_prefix == 62914560ULL);
+    assert(lower.read_offset == 62914560ULL);
+    assert(lower.base == 0x81c2010501500101ULL);
+    assert(lower.entry_offset == -9096707193443450623LL);
+
+    /* Pointer validation is strict: range and alignment. */
+    uint64_t bad_pointer[1] = {0x1000};
+    assert(kh_lower_window(&lower, 0x400000000ULL, 0x191906b0ULL, 0x28000, bad_pointer, 1) == -1);
+    bad_pointer[0] = 0x300000001ULL;
+    assert(kh_lower_window(&lower, 0x400000000ULL, 0x191906b0ULL, 0x28000, bad_pointer, 1) == -1);
+    assert(kh_lower_window(&lower, 0x400000000ULL, 0x191906b0ULL, 0x28000, pointers1, 0) == -1);
+
     puts("test_cache_plan: ok");
     return 0;
 }
