@@ -71,6 +71,18 @@ int main(void) {
     assert(kh_exec_parse(&ipc, reply, sizeof(reply), &result) == 0);
     assert(!result.ok);
 
+    /* CLOSE result: the close rc in the status window. */
+    uint8_t close_status[0x80];
+    memset(close_status, 0, sizeof(close_status));
+    KhOp close_op = {0};
+    close_op.kind = KH_OP_CLOSE;
+    close_op.id = 9;
+    assert(kh_exec_parse(&close_op, close_status, sizeof(close_status), &result) == 0);
+    assert(result.ok);
+    wr64(close_status + 0x28, 0xe01);
+    assert(kh_exec_parse(&close_op, close_status, sizeof(close_status), &result) == 0);
+    assert(!result.ok);
+
     puts("test_exec: ok");
     return 0;
 }
