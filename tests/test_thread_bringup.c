@@ -122,6 +122,11 @@ static void test_layout(void) {
     assert(kh_tb_allocated(&bad, TEST_ALLOC, KH_TB_ALLOCATION_BYTES,
                           0xfffffffffffff000ULL, 0x2000) == -1);
     assert(bad.failure == KH_TB_FAIL_OVERLAP);
+    /* The bridge carves M2d at worker+0x20000 out of the owned 0x80000. */
+    assert(kh_tb_begin(&bad, 1, &state) == 0);
+    assert(kh_tb_allocated(&bad, TEST_ALLOC + 0x20000, 0x60000,
+                          TEST_ALLOC, 0x20000) == 0);
+    assert(bad.allocation_base == TEST_ALLOC + 0x20000);
 }
 
 static void test_plan_frame(void) {

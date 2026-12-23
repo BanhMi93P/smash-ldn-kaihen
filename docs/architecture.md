@@ -97,7 +97,8 @@ M2d adds the worker thread bring-up (`thread_bringup.c` and the M2d chains in
 `exploit/main.c`): `pthread_create`-equivalent at `KH_SDK_THREAD_CREATE_OFF`,
 bounded `tryWait` polling, `join`, and light-event signal/wait
 (`KH_SDK_EVENT_*`). A worker runs a trivial plan (wait on its start gate, set
-its flag, signal its done gate, exit) inside a frame region of its own
-allocation; the machine joins it with a 15 s bound and verifies the flag and
-gate bytes. `threads` in `kaihen.cfg` selects 1..13 workers (0 disables). It
-requires the READY safety state and fails closed to UNSAFE.
+its flag, signal its done gate, exit) in a frame region carved from the single
+owned worker allocation at `worker+0x20000`; the machine joins it with a 15 s
+bound and verifies the flag and gate bytes. `threads` in `kaihen.cfg` selects
+1..13 workers (0 disables). It requires the READY safety state and fails closed
+to UNSAFE.

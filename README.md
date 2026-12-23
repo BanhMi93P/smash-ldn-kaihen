@@ -132,8 +132,10 @@ chains in `exploit/main.c`): `pthread_create`-equivalent, bounded `tryWait`
 polling, `join`, and light-event signal/wait. Each worker runs a trivial plan
 (wait on its start gate, set its flag byte, signal its done gate, exit); the
 bridge joins it with a 15 s bound and checks the flag and gate bytes before
-starting the next one. `threads` in `sdmc:/switch/kaihen.cfg` selects how many
-workers run (1..13, `0` disables; default 1). It only runs once the safety
+starting the next one. The bring-up layout is carved out of the single worker
+allocation that job 1 already owns (`worker+0x20000`), so no second `malloc`
+runs on the exploit path. `threads` in `sdmc:/switch/kaihen.cfg` selects how
+many workers run (1..13, `0` disables; default 1). It only runs once the safety
 state is READY and marks the state UNSAFE on any failure, so a bad run stops
 with no further writes and a reboot restores the console.
 
@@ -151,8 +153,7 @@ period read did not qualify: keep the log and stop.
 Owner-run hardware check for M2d (same run, after the M2b lines):
 
 ```
-KAIHEN: M2d thread bring-up start workers=1 job=<n>
-KAIHEN: M2d allocation=<16 hex digits> workers=1
+KAIHEN: M2d thread bring-up start workers=1 job=<n> base=<16 hex digits>
 KAIHEN: M2d worker 0 thread=<16 hex digits>
 KAIHEN: M2d worker 0 joined retval=<16 hex digits>
 KAIHEN: M2d worker 0 verified flag=01 gate=01
