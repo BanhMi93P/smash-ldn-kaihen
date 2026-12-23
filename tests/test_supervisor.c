@@ -118,6 +118,86 @@ int main(void) {
     memcpy(changed + 0x100, marker, sizeof(marker));
     assert(kh_verify_proof(&proof) & KH_PROOF_MARKER_UNCHANGED);
 
+    /* Acquisition supervisor: retry only a clean, reported, pre-deadline
+       attempt; everything else consumes the session. */
+    KhAcquisitionAttempt attempt;
+    memset(&attempt, 0, sizeof(attempt));
+    attempt.max_attempts = 3;
+    attempt.attempt = 0;
+    attempt.now_ms = 1000;
+    attempt.deadline_ms = 60000;
+    attempt.exited = 1;
+    attempt.report_present = 1;
+    int64_t delay = 0;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_RETRY && delay == 1000);
+    attempt.attempt = 2;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.attempt = 0;
+    attempt.retry_reasons = KH_RETRY_ALLOCATION;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.retry_reasons = 0;
+    attempt.deadline_handled = 1;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.deadline_handled = 0;
+    attempt.spawn_error = 1;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.spawn_error = 0;
+    attempt.exited = 0;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.exited = 1;
+    attempt.report_present = 0;
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+    attempt.report_present = 1;
+    attempt.now_ms = 59500; /* no time for another attempt */
+    assert(kh_acquisition_next_attempt(&attempt, &delay) == KH_ACQ_STOP);
+
+    KhDeadlineReport deadline;
+    memset(&deadline, 0, sizeof(deadline));
+    deadline.termination_closed_after_sigterm = 1;
+    deadline.cleaned_up = 1;
+    deadline.finished = 1;
+    deadline.control_mode = "closed";
+    assert(kh_deadline_owned_cleanup(&deadline) == 1);
+    deadline.control_mode = "retiring";
+    assert(kh_deadline_owned_cleanup(&deadline) == 0);
+    deadline.control_mode = "closed";
+    deadline.retained_handles = 1;
+    assert(kh_deadline_owned_cleanup(&deadline) == 0);
+    deadline.retained_handles = 0;
+    deadline.cache_needs_restore = 1;
+    assert(kh_deadline_owned_cleanup(&deadline) == 0);
+    deadline.cache_needs_restore = 0;
+    deadline.placement_uncertain = 1;
+    assert(kh_deadline_owned_cleanup(&deadline) == 0);
+
+    KhRetireState retire;
+    memset(&retire, 0, sizeof(retire));
+    retire.memory_control_ready = 1;
+    assert(kh_retire_check(&retire) == 0);
+    retire.placement_uncertain = 1;
+    assert(kh_retire_check(&retire) != 0);
+    retire.placement_uncertain = 0;
+    retire.memory_pending = 1;
+    assert(kh_retire_check(&retire) != 0);
+    retire.memory_pending = 0;
+    retire.retained_threads = 1;
+    assert(kh_retire_check(&retire) != 0);
+    retire.retained_threads = 0;
+    retire.promoted = 1;
+    assert(kh_retire_check(&retire) != 0); /* promoted memory needs its proofs */
+    retire.retained_ready = retire.retained_canonical = retire.zero_count_verified = 1;
+    assert(kh_retire_check(&retire) == 0);
+    retire.worker_present = 1;
+    assert(kh_retire_check(&retire) != 0);
+    retire.worker_joined = 1;
+    assert(kh_retire_check(&retire) == 0);
+
+    assert(kh_acquisition_report_check("s1", "s1", NULL, NULL, 1) == 0);
+    assert(kh_acquisition_report_check("s2", "s1", NULL, NULL, 1) != 0);
+    assert(kh_acquisition_report_check("s1", "s1", "boom", NULL, 1) != 0);
+    assert(kh_acquisition_report_check("s1", "s1", NULL, "boom", 1) != 0);
+    assert(kh_acquisition_report_check("s1", "s1", NULL, NULL, 0) != 0);
+
     puts("test_supervisor: ok");
     return 0;
 }
