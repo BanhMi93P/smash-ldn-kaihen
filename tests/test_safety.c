@@ -64,6 +64,17 @@ int main(void) {
     assert(kh_checked_write64(&list, &ledger, BASE + 0x18, 1, mem_read, mem_write, NULL) != 0);
     assert(ledger.count == KH_LEDGER_MAX && ledger.overflowed);
 
+    /* Restore, rewrite the same address, restore again: the second write must
+       be covered too, never skipped as already restored. */
+    memset(&ledger, 0, sizeof(ledger));
+    g_mem[3] = 0x5555;
+    assert(kh_checked_write64(&list, &ledger, BASE + 24, 0x6666, mem_read, mem_write, NULL) == 0);
+    assert(kh_ledger_restore(&ledger, mem_read, mem_write, NULL) == 1);
+    assert(g_mem[3] == 0x5555);
+    assert(kh_checked_write64(&list, &ledger, BASE + 24, 0x7777, mem_read, mem_write, NULL) == 0);
+    assert(kh_ledger_restore(&ledger, mem_read, mem_write, NULL) == 1);
+    assert(g_mem[3] == 0x5555);
+
     puts("test_safety: ok");
     return 0;
 }
