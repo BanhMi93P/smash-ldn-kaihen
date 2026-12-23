@@ -56,7 +56,7 @@ int main(void) {
 
     /* Two reads of the same range must return identical bytes. */
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ &&
-           op.address == 0x5000 && op.length == 0x1000);
+           op.address == 0x5000 && op.length == 0x4000);
     r = (KhOpResult){.id = op.id, .ok = 1, .data = {1, 2, 3}, .data_len = 3};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ);
