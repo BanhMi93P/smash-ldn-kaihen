@@ -70,6 +70,21 @@ int main(void) {
     KhCmifReply parsed;
     assert(kh_cmif_response(result.reply, result.reply_len, &parsed) == 0);
 
+    /* IPC replies surface the first data word and the moved handles followed
+       by copies, like CONTROL (one copy at 12, one move at 16, data at 48). */
+    uint8_t ipc_objects[0x80 + 0x100];
+    memset(ipc_objects, 0, sizeof(ipc_objects));
+    memcpy(ipc_objects + 0x80 + 32, "SFCO", 4);
+    wr32(ipc_objects + 0x80 + 4, 0x80000000);            /* special header follows */
+    wr32(ipc_objects + 0x80 + 8, (1u << 1) | (1u << 5)); /* one copy, one move */
+    wr32(ipc_objects + 0x80 + 12, 0x1111);               /* copy */
+    wr32(ipc_objects + 0x80 + 16, 0x2222);               /* move */
+    wr32(ipc_objects + 0x80 + 48, 0x77);                 /* data0 */
+    assert(kh_exec_parse(&ipc, ipc_objects, sizeof(ipc_objects), &result) == 0);
+    assert(result.ok && result.data0 == 0x77);
+    assert(result.object_count == 2 && result.objects[0] == 0x2222 &&
+           result.objects[1] == 0x1111);
+
     /* A nonzero send rc is a failure even with a plausible reply. */
     wr64(reply + 0x28, 0x1234);
     assert(kh_exec_parse(&ipc, reply, sizeof(reply), &result) == 0);
@@ -149,6 +164,24 @@ int main(void) {
     /* A short data packet is never a success. */
     assert(kh_exec_parse(&storage, read_reply, 0x180, &result) == 0);
     assert(!result.ok);
+
+    /* STORAGE_READ plain: a real IStorage handle replies with plain SFCO,
+       without the domain wrapper. */
+    uint8_t plain_reply[0x80 + 0x100 + 8];
+    memset(plain_reply, 0, sizeof(plain_reply));
+    memcpy(plain_reply + 0x80 + 16, "SFCO", 4);
+    plain_reply[0x180] = 0x11;
+    plain_reply[0x181] = 0x22;
+    plain_reply[0x182] = 0x33;
+    plain_reply[0x183] = 0x44;
+    KhOp plain_storage = {0};
+    plain_storage.kind = KH_OP_STORAGE_READ;
+    plain_storage.id = 14;
+    plain_storage.length = 4;
+    plain_storage.plain = 1;
+    assert(kh_exec_parse(&plain_storage, plain_reply, sizeof(plain_reply), &result) == 0);
+    assert(result.ok && result.value == 0 && result.data_len == 4);
+    assert(result.data[0] == 0x11 && result.data[3] == 0x44);
 
     puts("test_exec: ok");
     return 0;
