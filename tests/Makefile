@@ -35,6 +35,12 @@ test_memory_control: test_memory_control.c $(KH)/memory_control.c $(KH)/memory_p
 test_gap_probe: test_gap_probe.c $(KH)/gap_probe.c $(KH)/positive.c $(KH)/supervisor.c
 	$(CC) $(CFLAGS) -o $@ test_gap_probe.c $(KH)/gap_probe.c $(KH)/positive.c $(KH)/supervisor.c
 
+test_worker: test_worker.c $(KH)/worker.c $(KH)/local_release.c $(KH)/worker.h $(KH)/local_release.h
+	$(CC) $(CFLAGS) -o $@ test_worker.c $(KH)/worker.c $(KH)/local_release.c
+
+test_local_release: test_local_release.c $(KH)/local_release.c $(KH)/worker.c $(KH)/local_release.h $(KH)/worker.h
+	$(CC) $(CFLAGS) -o $@ test_local_release.c $(KH)/local_release.c $(KH)/worker.c
+
 test_manifest: test_manifest.c $(KH)/manifest.c $(KH)/manifest.h
 	$(CC) $(CFLAGS) -o $@ test_manifest.c $(KH)/manifest.c
 
