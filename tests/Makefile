@@ -8,6 +8,9 @@ all: $(TESTS)
 test_report: test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c $(KH)/report.h $(KH)/stage.h $(KH)/state.h
 	$(CC) $(CFLAGS) -o $@ test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c
 
+test_fs_client: test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/fs_client.h $(KH)/plan.h
+	$(CC) $(CFLAGS) -o $@ test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c
+
 test_%: test_%.c $(KH)/%.c
 	$(CC) $(CFLAGS) -o $@ $< $(KH)/$*.c
 
