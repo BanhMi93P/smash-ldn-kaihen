@@ -86,3 +86,9 @@ tuned through `sdmc:/switch/kaihen.cfg`.
 The M2a operation bridge (`exploit/kaihen/exec.c`, `app_session.c`) turns the
 one-shot worker jobs into a reusable op queue, and ports ns2jb's app session
 bookkeeping on top of it (service opens, IPC, handle cleanup).
+
+M2b/M2c add the memory-control decisions (`memory_control.c`), the dedicated
+root client (`fs_root.c`) and the reserved-gap wave state machine
+(`gap_probe.c`). The root session reads the ordinary bucket-period control
+through the real storage handle before the domain read windows; no FS memory
+is written until the probe's own discovery and proofs produce a target.

@@ -111,6 +111,33 @@ M2a adds the operation bridge and the app session: the NRO opens `fsp-srv`,
 sends `Initialize`, and closes the handle through a reusable op queue, so
 later stages can issue FS requests from the ported state machine.
 
+M2b adds the FS memory-control decisions (`memory_control.c`: `select()`,
+`readBlock()`, `writeAt()` with the known-range tracking and the signed cache
+plan) and the dedicated-root client (`fs_root.c`: `root-open`,
+`root-initialize`, `root-clones`, `root-probe-bis`, `root-read-bis` and the
+`root-native-*` policy). BIS is NAND: only the read-only USER/SYSTEM probes are
+accepted and no BIS handle is ever writable. The root session also reads the
+ordinary bucket-period control at storage offset `0x28000` through the real
+storage handle (zero writes); the screen shows
+`KAIHEN: M2b period control <32 hex digits> (gap first wave abort-control)`.
+
+M2c adds the reserved-gap state machine (`gap_probe.c`) that sequences the
+abort, hole, extent, negative and positive waves, the pinning retry, the
+metadata field-copy budgets and the address proof. Its waves need the thirteen
+native workers of the upstream probe, so on hardware it currently only plans
+the first wave; the state machine itself is exercised by the host tests.
+
+Owner-run hardware check for M2b (copy the NRO to SW1, press X, stage 0, A,
+connect), expected lines in `sdmc:/switch/smash-ldn-exploit.log`:
+
+```
+KAIHEN: M2a session ok (clone=... storage=... size=0x... read=0x1000/0x1000 err=0)
+KAIHEN: M2b period control <32 hex digits> (gap first wave abort-control)
+```
+
+A FAILED session line, or a missing M2b line, means the storage handle or the
+period read did not qualify: keep the log and stop.
+
 ## Notes
 
 - No Nintendo keys, NSO/ELF dumps or game content are included in this repository; offsets are
