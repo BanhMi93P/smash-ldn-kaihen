@@ -14,11 +14,11 @@ test_fs_client: test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/fs_client.
 test_fs_transport: test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/fs_client.h $(KH)/plan.h
 	$(CC) $(CFLAGS) -o $@ test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c
 
-test_exec: test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/exec.h $(KH)/cmif.h
-	$(CC) $(CFLAGS) -o $@ test_exec.c $(KH)/exec.c $(KH)/cmif.c
+test_exec: test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c $(KH)/exec.h $(KH)/cmif.h $(KH)/domain.h
+	$(CC) $(CFLAGS) -o $@ test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c
 
-test_app_session: test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/app_session.h $(KH)/exec.h
-	$(CC) $(CFLAGS) -o $@ test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c
+test_app_session: test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c $(KH)/app_session.h $(KH)/exec.h
+	$(CC) $(CFLAGS) -o $@ test_app_session.c $(KH)/app_session.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c
 
 test_domain: test_domain.c $(KH)/domain.c $(KH)/cmif.c $(KH)/domain.h $(KH)/cmif.h
 	$(CC) $(CFLAGS) -o $@ test_domain.c $(KH)/domain.c $(KH)/cmif.c

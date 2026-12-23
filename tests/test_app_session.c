@@ -16,7 +16,7 @@ int main(void) {
     assert(strcmp(op.name, "fsp-srv") == 0 && session.pending_id == op.id);
 
     /* A successful GETSVC registers its handle, and cleanup closes it once. */
-    KhOpResult good = {op.id, 1, 0, 0x5555, {0}, 0};
+    KhOpResult good = {.id = op.id, .ok = 1, .handle = 0x5555};
     assert(kh_app_deliver(&session, &good) == 0);
     assert(session.handle_count == 1 && session.handles[0] == 0x5555);
 
@@ -27,7 +27,7 @@ int main(void) {
     assert(kh_exec_next(&exec, &op) == 0 && op.kind == KH_OP_IPC && op.handle == 0x5555);
 
     /* Out-of-order results are refused and do not poison the session. */
-    KhOpResult stale = {op.id + 100, 1, 0, 0, {0}, 0};
+    KhOpResult stale = {.id = op.id + 100, .ok = 1};
     assert(kh_app_deliver(&session, &stale) != 0);
     assert(!session.failed);
 
@@ -42,14 +42,14 @@ int main(void) {
     kh_app_init(&app, &exec2);
     KhOp step;
     assert(kh_app_bringup(&app, &step) == 0 && step.kind == KH_OP_GETSVC);
-    KhOpResult r1 = {step.id, 1, 0, 0x7777, {0}, 0};
+    KhOpResult r1 = {.id = step.id, .ok = 1, .handle = 0x7777};
     assert(kh_app_bringup_deliver(&app, &r1) == 0 && app.service == 0x7777);
     assert(kh_app_bringup(&app, &step) == 0 && step.kind == KH_OP_IPC && step.handle == 0x7777);
     assert(step.packet[0] == 4 && step.packet[7] == 0x80 && step.packet[40] == 1);
-    KhOpResult r2 = {step.id, 1, 0, 0, {0}, 0};
+    KhOpResult r2 = {.id = step.id, .ok = 1};
     assert(kh_app_bringup_deliver(&app, &r2) == 0);
     assert(kh_app_bringup(&app, &step) == 0 && step.kind == KH_OP_CLOSE && step.handle == 0x7777);
-    KhOpResult r3 = {step.id, 1, 0, 0, {0}, 0};
+    KhOpResult r3 = {.id = step.id, .ok = 1};
     assert(kh_app_bringup_deliver(&app, &r3) == 0);
     assert(kh_app_bringup(&app, &step) == 1); /* finished */
 
@@ -57,7 +57,7 @@ int main(void) {
     kh_exec_init(&exec2);
     kh_app_init(&app, &exec2);
     assert(kh_app_bringup(&app, &step) == 0);
-    KhOpResult rbad = {step.id, 0, 1, 0, {0}, 0};
+    KhOpResult rbad = {.id = step.id, .ok = 0, .value = 1};
     assert(kh_app_bringup_deliver(&app, &rbad) != 0);
     assert(app.handle_count == 0); /* a failed GETSVC registers no handle */
     assert(kh_app_bringup(&app, &step) != 0);
