@@ -40,6 +40,10 @@ int main(void) {
     assert(strstr(g_lines[2], "\\n") != NULL);
     assert(strstr(g_lines[2], "\\\"quoted\\\"") != NULL);
 
+    kh_report_state(&r, "worker", KH_STATE_UNKNOWN, KH_STATE_READY, "selftest passed");
+    assert(strcmp(g_lines[3],
+                  "KH state=worker from=UNKNOWN to=READY reason=\"selftest passed\"") == 0);
+
     puts("test_report: ok");
     return 0;
 }

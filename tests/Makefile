@@ -5,8 +5,8 @@ TESTS := $(patsubst %.c,%,$(wildcard test_*.c))
 
 all: $(TESTS)
 
-test_report: test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/report.h $(KH)/stage.h
-	$(CC) $(CFLAGS) -o $@ test_report.c $(KH)/report.c $(KH)/stage.c
+test_report: test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c $(KH)/report.h $(KH)/stage.h $(KH)/state.h
+	$(CC) $(CFLAGS) -o $@ test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c
 
 test_%: test_%.c $(KH)/%.c
 	$(CC) $(CFLAGS) -o $@ $< $(KH)/$*.c
