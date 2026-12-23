@@ -127,6 +127,16 @@ metadata field-copy budgets and the address proof. Its waves need the thirteen
 native workers of the upstream probe, so on hardware it currently only plans
 the first wave; the state machine itself is exercised by the host tests.
 
+M2d adds the worker thread bring-up (`thread_bringup.c` plus the lifecycle
+chains in `exploit/main.c`): `pthread_create`-equivalent, bounded `tryWait`
+polling, `join`, and light-event signal/wait. Each worker runs a trivial plan
+(wait on its start gate, set its flag byte, signal its done gate, exit); the
+bridge joins it with a 15 s bound and checks the flag and gate bytes before
+starting the next one. `threads` in `sdmc:/switch/kaihen.cfg` selects how many
+workers run (1..13, `0` disables; default 1). It only runs once the safety
+state is READY and marks the state UNSAFE on any failure, so a bad run stops
+with no further writes and a reboot restores the console.
+
 Owner-run hardware check for M2b (copy the NRO to SW1, press X, stage 0, A,
 connect), expected lines in `sdmc:/switch/smash-ldn-exploit.log`:
 
@@ -137,6 +147,23 @@ KAIHEN: M2b period control <32 hex digits> (gap first wave abort-control)
 
 A FAILED session line, or a missing M2b line, means the storage handle or the
 period read did not qualify: keep the log and stop.
+
+Owner-run hardware check for M2d (same run, after the M2b lines):
+
+```
+KAIHEN: M2d thread bring-up start workers=1 job=<n>
+KAIHEN: M2d allocation=<16 hex digits> workers=1
+KAIHEN: M2d worker 0 thread=<16 hex digits>
+KAIHEN: M2d worker 0 joined retval=<16 hex digits>
+KAIHEN: M2d worker 0 verified flag=01 gate=01
+KAIHEN: M2d thread bring-up done workers=1 joined=1
+KAIHEN: M2d threads ok (1/1 joined)
+```
+
+With `threads=13` the last line reads `(13/13 joined)` and one thread/join/
+verify group appears per worker. A `KAIHEN: M2d failed at ...` line, a `STATE IS
+UNSAFE` line, or a missing `M2d threads ok` means the lifecycle chain did not
+qualify: keep the log, restart the console and stop.
 
 ## Notes
 
