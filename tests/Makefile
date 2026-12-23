@@ -1,0 +1,20 @@
+CC ?= cc
+CFLAGS := -std=c11 -Wall -Wextra -Werror -g -I../exploit/kaihen
+KH := ../exploit/kaihen
+TESTS := $(patsubst test_%.c,%,$(wildcard test_*.c))
+
+all: $(TESTS)
+
+test_report: test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/report.h $(KH)/stage.h
+	$(CC) $(CFLAGS) -o $@ test_report.c $(KH)/report.c $(KH)/stage.c
+
+test_%: test_%.c $(KH)/%.c
+	$(CC) $(CFLAGS) -o $@ $< $(KH)/$*.c
+
+check: all
+	@for t in $(TESTS); do ./$$t || exit 1; done
+
+clean:
+	rm -f $(TESTS)
+
+.PHONY: all check clean
