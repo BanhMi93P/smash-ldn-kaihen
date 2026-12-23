@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS := -std=c11 -Wall -Wextra -Werror -g -I../exploit/kaihen
 KH := ../exploit/kaihen
-TESTS := $(patsubst test_%.c,%,$(wildcard test_*.c))
+TESTS := $(patsubst %.c,%,$(wildcard test_*.c))
 
 all: $(TESTS)
 
