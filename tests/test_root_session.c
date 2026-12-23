@@ -12,7 +12,7 @@ int main(void) {
     KhOpResult r;
     kh_exec_init(&exec);
     kh_app_init(&app, &exec);
-    kh_root_init(&root, &app, 2);
+    kh_root_init(&root, &app, 2, 0x5000);
 
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_GETSVC);
     r = (KhOpResult){.id = op.id, .ok = 1, .handle = 0x100};
@@ -54,6 +54,16 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) == 0);
     assert(root.storage_size == 0x191906b0);
 
+    /* Two reads of the same range must return identical bytes. */
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ &&
+           op.address == 0x5000 && op.length == 0x1000);
+    r = (KhOpResult){.id = op.id, .ok = 1, .data = {1, 2, 3}, .data_len = 3};
+    assert(kh_root_deliver(&root, &r) == 0);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ);
+    r = (KhOpResult){.id = op.id, .ok = 1, .data = {1, 2, 3}, .data_len = 3};
+    assert(kh_root_deliver(&root, &r) == 0);
+    assert(root.read_match);
+
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL && op.handle == 0x100);
     r = (KhOpResult){.id = op.id, .ok = 1};
     assert(kh_root_deliver(&root, &r) == 0);
@@ -68,7 +78,7 @@ int main(void) {
     KhRootSession root2;
     kh_exec_init(&exec2);
     kh_app_init(&app2, &exec2);
-    kh_root_init(&root2, &app2, 1);
+    kh_root_init(&root2, &app2, 1, 0x5000);
     assert(kh_root_step(&root2, &op) == 0);
     r = (KhOpResult){.id = op.id, .ok = 0};
     assert(kh_root_deliver(&root2, &r) != 0);
