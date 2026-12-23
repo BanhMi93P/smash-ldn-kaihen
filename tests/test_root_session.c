@@ -25,14 +25,14 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) == 0);
 
     /* ConvertToDomain: command 0; the reply's data word is the domain root. */
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_DOMAIN_CONTROL && op.handle == 0x100);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL && op.handle == 0x100);
     assert(op.packet[24] == 0);
     r = (KhOpResult){.id = op.id, .ok = 1, .data0 = 0x88};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(root.domain_root == 0x88);
 
     /* Clone: command 2; the moved object handle is registered for cleanup. */
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_DOMAIN_CONTROL);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL);
     assert(op.packet[24] == 2);
     r = (KhOpResult){.id = op.id, .ok = 1, .objects = {0x200}, .object_count = 1};
     assert(kh_root_deliver(&root, &r) == 0);
@@ -40,7 +40,7 @@ int main(void) {
 
     /* Second clone reaches the wanted count, then the root closes and its
        handle leaves the set while the clones remain for cleanup. */
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_DOMAIN_CONTROL);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL);
     r = (KhOpResult){.id = op.id, .ok = 1, .objects = {0x300}, .object_count = 1};
     assert(kh_root_deliver(&root, &r) == 0);
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x100);

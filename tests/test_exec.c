@@ -87,17 +87,33 @@ int main(void) {
     assert(kh_exec_parse(&close_op, close_status, sizeof(close_status), &result) == 0);
     assert(!result.ok);
 
-    /* DOMAIN_CONTROL: status (0x80) then a domain reply carrying one object. */
+    /* CONTROL: status (0x80) then a plain SFCO reply with one moved handle
+       and a data word (the ConvertToDomain shape). */
+    uint8_t control_reply[0x80 + 0x100];
+    memset(control_reply, 0, sizeof(control_reply));
+    memcpy(control_reply + 0x80 + 16, "SFCO", 4);
+    wr32(control_reply + 0x80 + 4, 0x80000000); /* special header follows */
+    wr32(control_reply + 0x80 + 8, 0x20);        /* no pid, no copies, one move */
+    wr32(control_reply + 0x80 + 12, 0x4242);     /* the moved handle */
+    wr32(control_reply + 0x80 + 32, 0x8a);       /* data0 = domain root */
+    KhOp control = {0};
+    control.kind = KH_OP_CONTROL;
+    control.id = 10;
+    assert(kh_exec_parse(&control, control_reply, sizeof(control_reply), &result) == 0);
+    assert(result.ok && result.data0 == 0x8a);
+    assert(result.object_count == 1 && result.objects[0] == 0x4242);
+
+    /* DOMAIN: status (0x80) then a domain reply carrying one object. */
     uint8_t domain_reply[0x80 + 0x100];
     memset(domain_reply, 0, sizeof(domain_reply));
     domain_reply[0x80 + 32] = 'S'; domain_reply[0x80 + 33] = 'F';
     domain_reply[0x80 + 34] = 'C'; domain_reply[0x80 + 35] = 'O';
     wr32(domain_reply + 0x80 + 16, 1);      /* object count */
     wr32(domain_reply + 0x80 + 48, 0x1234); /* first object id */
-    KhOp control = {0};
-    control.kind = KH_OP_DOMAIN_CONTROL;
-    control.id = 10;
-    assert(kh_exec_parse(&control, domain_reply, sizeof(domain_reply), &result) == 0);
+    KhOp domain_op = {0};
+    domain_op.kind = KH_OP_DOMAIN;
+    domain_op.id = 11;
+    assert(kh_exec_parse(&domain_op, domain_reply, sizeof(domain_reply), &result) == 0);
     assert(result.ok && result.object_count == 1 && result.objects[0] == 0x1234);
 
     puts("test_exec: ok");
