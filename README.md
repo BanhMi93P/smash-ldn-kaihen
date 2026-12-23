@@ -107,6 +107,10 @@ M1 adds the bulk transport: the NRO streams a pattern into a staging buffer in
 Smash over LDN, reads every chunk back and reports the measured rate. Tune it
 with `sdmc:/switch/kaihen.cfg` (`bulk_size=0x4000`, `pace=3`, `dup=1`).
 
+M2a adds the operation bridge and the app session: the NRO opens `fsp-srv`,
+sends `Initialize`, and closes the handle through a reusable op queue, so
+later stages can issue FS requests from the ported state machine.
+
 ## Notes
 
 - No Nintendo keys, NSO/ELF dumps or game content are included in this repository; offsets are

@@ -82,3 +82,7 @@ log. The full design is in `docs/superpowers/specs/2026-12-23-kaihen-port-design
 The M1 bulk transport streams pattern data into a staging buffer in Smash and
 reads it back in 0x1000 chunks; its throughput is measured per run and can be
 tuned through `sdmc:/switch/kaihen.cfg`.
+
+The M2a operation bridge (`exploit/kaihen/exec.c`, `app_session.c`) turns the
+one-shot worker jobs into a reusable op queue, and ports ns2jb's app session
+bookkeeping on top of it (service opens, IPC, handle cleanup).
