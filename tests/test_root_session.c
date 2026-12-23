@@ -36,8 +36,24 @@ static void run_to_plain_read(KhRootSession *root, KhAppSession *app, KhOp *op) 
     assert(kh_root_deliver(root, &r) == 0);
     assert(root->plain_storage == 0x400 && app->handle_count == 2);
 
+    /* The plain read owns the first window. */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_STORAGE_READ && op->plain);
     assert(op->handle == 0x400 && op->address == 0x5000 && op->length == 0x1000);
+}
+
+/* Complete the plain read with `bytes`, then close both plain handles. */
+static void finish_plain(KhRootSession *root, KhAppSession *app, KhOp *op,
+                         const uint8_t *bytes, uint32_t len) {
+    KhOpResult r = ok(op);
+    r.data = bytes;
+    r.data_len = len;
+    assert(kh_root_deliver(root, &r) == 0);
+    assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_CLOSE && op->handle == 0x400);
+    r = ok(op);
+    assert(kh_root_deliver(root, &r) == 0);
+    assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_CLOSE && op->handle == 0x100);
+    r = ok(op);
+    assert(kh_root_deliver(root, &r) == 0 && app->handle_count == 0);
 }
 
 /* Domain session up to (not including) the first domain read. Assumes the
@@ -92,8 +108,9 @@ static void run_to_domain_read1(KhRootSession *root, KhAppSession *app, KhOp *op
     assert(kh_root_deliver(root, &r) == 0);
     assert(root->storage_size == 0x191906b0);
 
+    /* Domain read 1 owns the second window. */
     assert(kh_root_step(root, op) == 0 && op->kind == KH_OP_STORAGE_READ && !op->plain);
-    assert(op->handle == 0x400 && op->address == 0x5000 && op->length == 0x1000);
+    assert(op->handle == 0x400 && op->address == 0x6000 && op->length == 0x1000);
 }
 
 int main(void) {
@@ -103,39 +120,32 @@ int main(void) {
     KhOp op;
     KhOpResult r;
     static uint8_t content[0x1000];
+    static uint8_t other[0x1000];
+    uint8_t poison[0x1000];
+    memset(content, 0x99, sizeof(content));
+    memset(other, 0xaa, sizeof(other));
 
-    /* Happy path: plain-session read, then the domain session must return the
-       same bytes, and its two reads must agree. */
+    /* Happy path: plain read, then domain read 1 must match it and domain
+       read 2 must match read 1. */
     kh_exec_init(&exec);
     kh_app_init(&app, &exec);
     run_to_plain_read(&root, &app, &op);
-    memset(content, 0x99, sizeof(content));
-    r = ok(&op);
-    r.data = content;
-    r.data_len = sizeof(content);
-    assert(kh_root_deliver(&root, &r) == 0);
+    finish_plain(&root, &app, &op, content, sizeof(content));
     assert(root.plain_len == sizeof(content));
     assert(memcmp(root.plain_data, content, sizeof(content)) == 0);
-
-    /* Both plain handles close in order and leave the owned set empty. */
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x400);
-    r = ok(&op);
-    assert(kh_root_deliver(&root, &r) == 0 && app.handle_count == 1);
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x100);
-    r = ok(&op);
-    assert(kh_root_deliver(&root, &r) == 0 && app.handle_count == 0);
-
     run_to_domain_read1(&root, &app, &op);
     r = ok(&op);
     r.data = content;
     r.data_len = sizeof(content);
     assert(kh_root_deliver(&root, &r) == 0);
+    /* Domain read 2 owns the third window. */
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ);
+    assert(op.address == 0x7000 && op.length == 0x1000);
     r = ok(&op);
     r.data = content;
     r.data_len = sizeof(content);
     assert(kh_root_deliver(&root, &r) == 0);
-    assert(root.read_match);
+    assert(root.read_match && root.read_error == 0);
 
     /* Close the domain storage object, then the root session. */
     assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CONTROL && op.handle == 0x100);
@@ -162,11 +172,10 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) != 0);
     assert(app.failed && kh_root_step(&root, &op) != 0);
 
-    /* Untouched poison means the plain-session read failed. */
+    /* Plain window: untouched poison means the plain read failed. */
     kh_exec_init(&exec);
     kh_app_init(&app, &exec);
     run_to_plain_read(&root, &app, &op);
-    uint8_t poison[0x1000];
     kh_pattern_fill(poison, 0, sizeof(poison));
     r = ok(&op);
     r.data = poison;
@@ -174,29 +183,67 @@ int main(void) {
     assert(kh_root_deliver(&root, &r) != 0);
     assert(root.read_error == 3 && app.failed);
 
-    /* The domain read must return the plain-session bytes. */
+    /* Stale-buffer scenario: the plain read succeeded in the first window, so
+       an untouched domain read 1 leaves *its own* window poison in place and
+       must fail. Under a shared buffer it would have held the plain bytes. */
     kh_exec_init(&exec);
     kh_app_init(&app, &exec);
     run_to_plain_read(&root, &app, &op);
-    memset(content, 0x99, sizeof(content));
+    finish_plain(&root, &app, &op, content, sizeof(content));
+    run_to_domain_read1(&root, &app, &op);
+    kh_pattern_fill(poison, 0x1000, sizeof(poison)); /* domain read 1 window */
+    r = ok(&op);
+    r.data = poison;
+    r.data_len = sizeof(poison);
+    assert(kh_root_deliver(&root, &r) != 0);
+    assert(root.read_error == 3 && app.failed);
+
+    /* Domain read 2 window: untouched poison fails even after read 1 passed. */
+    kh_exec_init(&exec);
+    kh_app_init(&app, &exec);
+    run_to_plain_read(&root, &app, &op);
+    finish_plain(&root, &app, &op, content, sizeof(content));
+    run_to_domain_read1(&root, &app, &op);
     r = ok(&op);
     r.data = content;
     r.data_len = sizeof(content);
     assert(kh_root_deliver(&root, &r) == 0);
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x400);
-    r = ok(&op); /* close storage */
-    assert(kh_root_deliver(&root, &r) == 0);
-    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_CLOSE && op.handle == 0x100);
-    r = ok(&op); /* close P1 */
-    assert(kh_root_deliver(&root, &r) == 0);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ);
+    kh_pattern_fill(poison, 0x2000, sizeof(poison)); /* domain read 2 window */
+    r = ok(&op);
+    r.data = poison;
+    r.data_len = sizeof(poison);
+    assert(kh_root_deliver(&root, &r) != 0);
+    assert(root.read_error == 3 && app.failed);
+
+    /* Domain read 1 must return the plain-session bytes. */
+    kh_exec_init(&exec);
+    kh_app_init(&app, &exec);
+    run_to_plain_read(&root, &app, &op);
+    finish_plain(&root, &app, &op, content, sizeof(content));
     run_to_domain_read1(&root, &app, &op);
-    static uint8_t other[0x1000];
-    memset(other, 0xaa, sizeof(other));
     r = ok(&op);
     r.data = other;
     r.data_len = sizeof(other);
     assert(kh_root_deliver(&root, &r) != 0);
     assert(root.read_error == 5 && app.failed && kh_root_step(&root, &op) != 0);
+
+    /* Domain read 2 must return the same bytes as domain read 1. */
+    kh_exec_init(&exec);
+    kh_app_init(&app, &exec);
+    run_to_plain_read(&root, &app, &op);
+    finish_plain(&root, &app, &op, content, sizeof(content));
+    run_to_domain_read1(&root, &app, &op);
+    r = ok(&op);
+    r.data = content;
+    r.data_len = sizeof(content);
+    assert(kh_root_deliver(&root, &r) == 0);
+    assert(kh_root_step(&root, &op) == 0 && op.kind == KH_OP_STORAGE_READ);
+    r = ok(&op);
+    r.data = other;
+    r.data_len = sizeof(other);
+    assert(kh_root_deliver(&root, &r) != 0);
+    assert(root.read_error == 4 && app.failed);
 
     /* A failed step poisons the session. */
     KhExec exec2;
