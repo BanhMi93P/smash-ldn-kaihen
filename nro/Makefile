@@ -42,9 +42,9 @@ APP_TITLE := Smash LDN Exploit
 APP_AUTHOR := Malev
 APP_VERSION := 1.0.0
 BUILD		:=	build
-SOURCES		:=	../exploit ../pia
+SOURCES		:=	../exploit ../pia ../exploit/kaihen
 DATA		:=	data
-INCLUDES	:=	../pia
+INCLUDES	:=	../pia ../exploit/kaihen
 #ROMFS	:=	romfs
 
 #---------------------------------------------------------------------------------
