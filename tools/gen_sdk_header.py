@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Generate exploit/kaihen/sdk_constants.h from an ns2jb checkout."""
+"""Generate exploit/kaihen/sdk_constants.h from an ns2jb checkout.
+
+sdk-functions.json is always read. Code tables (thread-code.json,
+event-code.json, ...) hold their entries under "functions" and can be merged
+under a prefix with one --code PREFIX=RELATIVE_PATH argument each; every entry
+is validated exactly like an sdk-functions entry.
+"""
 import argparse
 import json
 from pathlib import Path
 
+FUNCTIONS = 'engine/shared/sdk-functions.json'
 REQUIRED = ('offset', 'bytes')
 
 
@@ -11,12 +18,39 @@ def ident(name):
     return ''.join(ch.upper() if ch.isalnum() else '_' for ch in name)
 
 
-def c_bytes(hexstr, name):
+def c_bytes(hexstr, name, label):
+    if not isinstance(hexstr, str):
+        raise SystemExit('%s: %s has non-string bytes' % (label, name))
     try:
         raw = bytes.fromhex(hexstr)
     except ValueError as error:
-        raise SystemExit('sdk-functions.json: %s has bad bytes: %s' % (name, error))
+        raise SystemExit('%s: %s has bad bytes: %s' % (label, name, error))
+    if not raw:
+        raise SystemExit('%s: %s has empty bytes' % (label, name))
     return ''.join('\\x%02x' % byte for byte in raw), len(raw)
+
+
+def load_functions(path, label):
+    try:
+        data = json.loads(path.read_text())
+    except OSError as error:
+        raise SystemExit('%s: cannot read %s: %s' % (label, path, error))
+    except json.JSONDecodeError as error:
+        raise SystemExit('%s: invalid JSON in %s: %s' % (label, path, error))
+    functions = data.get('functions') if isinstance(data, dict) else None
+    if functions is None and isinstance(data, dict):
+        functions = data
+    if not isinstance(functions, dict) or not functions:
+        raise SystemExit('%s: %s has no functions table' % (label, path))
+    return functions
+
+
+def merge(target, functions, prefix, label):
+    for name in functions:
+        key = '%s_%s' % (prefix, name) if prefix else name
+        if key in target:
+            raise SystemExit('%s: duplicate function %s' % (label, key))
+        target[key] = functions[name]
 
 
 def generate(functions, source):
@@ -28,12 +62,15 @@ def generate(functions, source):
     ]
     for name in sorted(functions):
         entry = functions[name]
+        if not isinstance(entry, dict):
+            raise SystemExit('sdk table: %s is not an object' % name)
         for key in REQUIRED:
             if key not in entry:
-                raise SystemExit('sdk-functions.json: %s is missing %r' % (name, key))
-        if not isinstance(entry['offset'], int) or entry['offset'] < 0:
-            raise SystemExit('sdk-functions.json: %s has a bad offset' % name)
-        literal, size = c_bytes(entry['bytes'], name)
+                raise SystemExit('sdk table: %s is missing %r' % (name, key))
+        if not isinstance(entry['offset'], int) or isinstance(entry['offset'], bool) \
+                or entry['offset'] < 0:
+            raise SystemExit('sdk table: %s has a bad offset' % name)
+        literal, size = c_bytes(entry['bytes'], name, 'sdk table')
         up = ident(name)
         lines.append('#define KH_SDK_%s_OFF 0x%xULL' % (up, entry['offset']))
         lines.append('#define KH_SDK_%s_SIZE %d' % (up, size))
@@ -47,10 +84,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('ns2jb', help='path to the ns2jb checkout')
     parser.add_argument('--out', required=True)
-    parser.add_argument('--source', default='kurumuz/ns2jb sdk-functions.json')
+    parser.add_argument('--source', default='kurumuz/ns2jb sdk tables')
+    parser.add_argument('--code', action='append', default=[], metavar='PREFIX=JSON',
+                        help='merge a code-table JSON (functions table) under PREFIX')
     args = parser.parse_args()
-    path = Path(args.ns2jb) / 'engine' / 'shared' / 'sdk-functions.json'
-    functions = json.loads(path.read_text())
+    root = Path(args.ns2jb)
+    functions = {}
+    merge(functions, load_functions(root / FUNCTIONS, 'sdk-functions.json'), '',
+          'sdk-functions.json')
+    for spec in args.code:
+        if '=' not in spec:
+            raise SystemExit('--code needs PREFIX=JSON, got %r' % spec)
+        prefix, relative = spec.split('=', 1)
+        prefix = ident(prefix)
+        if not prefix:
+            raise SystemExit('--code needs a non-empty prefix: %r' % spec)
+        merge(functions, load_functions(root / relative, relative), prefix, relative)
     Path(args.out).write_text(generate(functions, args.source))
 
 
