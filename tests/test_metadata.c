@@ -29,6 +29,34 @@ int main(void) {
     assert(kh_metadata_window(&w, 1ULL << 39, -1) == -1);
     assert(kh_metadata_window(&w, base + 0x978, 2) == -1);
 
+    /* External link: self-referential next/previous pair plus a sane extent. */
+    const uint64_t address = 0x6004000000ULL;
+    const uint64_t next = address + 0x9000000ULL;
+    uint8_t bytes[24];
+    memset(bytes, 0, sizeof(bytes));
+    for (int i = 0; i < 8; i++) bytes[i] = (uint8_t)(next >> (8 * i));
+    for (int i = 0; i < 8; i++) bytes[8 + i] = (uint8_t)(next >> (8 * i));
+    bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x01; /* 0x10000 */
+    KhExternalLink link;
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 0, address) == 0);
+    assert(link.next == next && link.previous == next && link.extent == 0x10000);
+
+    /* A mismatched previous pointer is rejected. */
+    bytes[8] ^= 8;
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 0, address) == -1);
+    bytes[8] ^= 8;
+
+    /* An invalid extent is rejected. */
+    bytes[16] = 0x34; bytes[17] = 0x12; bytes[18] = 0;
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 0, address) == -1);
+    bytes[16] = 0x00; bytes[17] = 0x00; bytes[18] = 0x01;
+
+    /* Bounds, range and alignment are enforced. */
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 1, address) == -1);
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 0, next) == -1); /* too close */
+    bytes[0] = 0x04;
+    assert(kh_external_link(&link, bytes, sizeof(bytes), 0, address) == -1); /* unaligned */
+
     puts("test_metadata: ok");
     return 0;
 }
