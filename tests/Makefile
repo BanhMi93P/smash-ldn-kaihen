@@ -8,11 +8,11 @@ all: $(TESTS)
 test_report: test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c $(KH)/report.h $(KH)/stage.h $(KH)/state.h
 	$(CC) $(CFLAGS) -o $@ test_report.c $(KH)/report.c $(KH)/stage.c $(KH)/state.c
 
-test_fs_client: test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/fs_client.h $(KH)/plan.h
-	$(CC) $(CFLAGS) -o $@ test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c
+test_fs_client: test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/cmif.c $(KH)/fs_client.h $(KH)/plan.h $(KH)/cmif.h
+	$(CC) $(CFLAGS) -o $@ test_fs_client.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/cmif.c
 
-test_fs_transport: test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/fs_client.h $(KH)/plan.h
-	$(CC) $(CFLAGS) -o $@ test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c
+test_fs_transport: test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/cmif.c $(KH)/fs_client.h $(KH)/plan.h $(KH)/cmif.h
+	$(CC) $(CFLAGS) -o $@ test_fs_transport.c $(KH)/fs_client.c $(KH)/plan.c $(KH)/cmif.c
 
 test_exec: test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c $(KH)/exec.h $(KH)/cmif.h $(KH)/domain.h
 	$(CC) $(CFLAGS) -o $@ test_exec.c $(KH)/exec.c $(KH)/cmif.c $(KH)/domain.c

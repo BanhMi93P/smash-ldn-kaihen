@@ -2,11 +2,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "cmif.h"
 #include "fs_client.h"
 #include "plan.h"
 
 typedef uint8_t u8;
 typedef uint32_t u32;
+typedef uint64_t u64;
 
 int main(void) {
     /* Path validation mirrors upstream: absolute, no embedded terminator, < 0x301. */
@@ -57,6 +59,26 @@ int main(void) {
     assert(kh_fs_parse_dir(raw, 2, entries, 4, &written) == -1);
     strcpy((char *)raw + 0x310, "");
     assert(kh_fs_parse_dir(raw, 2, entries, 4, &written) == -1);
+
+    /* IStorage packets: read has a receive buffer, write a send buffer,
+       GetSize neither. Each is the general CMIF builder with the right
+       descriptors, so compare against it directly. */
+    u8 storage[256], storage_expected[256];
+    const u64 offset = 0x1000, size = 0x200, buffer = 0x40000000;
+    u8 input16[16];
+    for (int i = 0; i < 8; i++) { input16[i] = (u8)(offset >> (8 * i)); input16[8 + i] = (u8)(size >> (8 * i)); }
+    KhMapDescriptor recv_desc = {buffer, size, 1};
+    assert(kh_cmif_packet(storage_expected, 0, input16, 16, 0, NULL, 0, NULL, 0, &recv_desc, 1) == 0);
+    assert(kh_fs_storage_packet(storage, 0, offset, size, buffer) == 0);
+    assert(memcmp(storage, storage_expected, 256) == 0);
+    KhMapDescriptor send_desc = {buffer, size, 1};
+    assert(kh_cmif_packet(storage_expected, 1, input16, 16, 0, NULL, 0, &send_desc, 1, NULL, 0) == 0);
+    assert(kh_fs_storage_packet(storage, 1, offset, size, buffer) == 0);
+    assert(memcmp(storage, storage_expected, 256) == 0);
+    assert(kh_cmif_packet(storage_expected, 4, NULL, 0, 0, NULL, 0, NULL, 0, NULL, 0) == 0);
+    assert(kh_fs_storage_packet(storage, 4, 0, 0, 0) == 0);
+    assert(memcmp(storage, storage_expected, 256) == 0);
+    assert(kh_fs_storage_packet(storage, 2, 0, 0, 0) == -1);
 
     puts("test_fs_client: ok");
     return 0;
