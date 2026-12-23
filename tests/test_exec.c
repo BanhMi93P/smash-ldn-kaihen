@@ -130,6 +130,25 @@ int main(void) {
     assert(kh_exec_parse(&domain_op, domain_reply, sizeof(domain_reply), &result) == 0);
     assert(result.ok && result.object_count == 1 && result.objects[0] == 0x1234);
 
+    /* STORAGE_READ: a domain reply with the byte count, then the data packet. */
+    uint8_t read_reply[0x80 + 0x100 + 8];
+    memset(read_reply, 0, sizeof(read_reply));
+    memcpy(read_reply + 0x80 + 32, "SFCO", 4);
+    read_reply[0x80 + 48] = 4; /* byte count = 4 */
+    read_reply[0x180] = 0xaa;
+    read_reply[0x181] = 0xbb;
+    read_reply[0x182] = 0xcc;
+    read_reply[0x183] = 0xdd;
+    KhOp storage = {0};
+    storage.kind = KH_OP_STORAGE_READ;
+    storage.id = 13;
+    assert(kh_exec_parse(&storage, read_reply, sizeof(read_reply), &result) == 0);
+    assert(result.ok && result.data_len == 4);
+    assert(result.data[0] == 0xaa && result.data[3] == 0xdd);
+    /* A short data packet is never a success. */
+    assert(kh_exec_parse(&storage, read_reply, 0x180, &result) == 0);
+    assert(!result.ok);
+
     puts("test_exec: ok");
     return 0;
 }

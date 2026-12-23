@@ -48,6 +48,15 @@ int main(void) {
     assert(kh_domain_request(out, 0, 1, NULL, 0, 0) == -1);
     assert(kh_domain_close_object(out, 0, 0) == -1);
 
+    /* A domain request can carry map descriptors (a storage read). */
+    uint8_t read_input[16];
+    memset(read_input, 0, sizeof(read_input));
+    read_input[9] = 0x10; /* u64(0x1000) little-endian */
+    KhMapDescriptor receive[1] = {{0x5000, 0x1000, 1}};
+    assert(kh_domain_request_ext(out, 0x88, 0, read_input, sizeof(read_input), 0,
+                                 NULL, 0, receive, 1) == 0);
+    assert(check_hex_file("domain_req_read.hex", out, 256) == 0);
+
     /* Domain reply: 16-byte header, SFCO at +16, result at +24, objects at +32. */
     uint8_t reply[256];
     memset(reply, 0, sizeof(reply));
