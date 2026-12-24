@@ -81,6 +81,7 @@ static void test_layout(void) {
     assert(kh_tb_layout(&tb, 1, &second) == 0);
     assert(second.slot == worker.slot + KH_TB_LAYOUT_SLOT_STRIDE);
     assert(second.frame == worker.frame + KH_TB_LAYOUT_FRAME_STRIDE);
+    assert(second.stack == worker.stack + KH_TB_LAYOUT_STACK_BYTES);
     assert(second.start_gate == worker.start_gate + KH_TB_LAYOUT_GATE_STRIDE);
     assert(second.flag == worker.flag + KH_TB_LAYOUT_FLAG_STRIDE);
     assert(kh_tb_layout(&tb, 2, &worker) == -1);
