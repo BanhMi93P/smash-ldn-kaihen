@@ -122,3 +122,13 @@ worker allocation at `worker+0x20000`. `threads` in `kaihen.cfg` selects
 Hardware status: sequential 13/13 validated (m2d.15); concurrent mode
 validated in m2d.17 (all 13 created parked, then signaled/joined/verified;
 per-worker stacks fixed an alias-mapping crash on the second create).
+
+M2e (`wave=1` in `kaihen.cfg`) reuses the same lifecycle with the real role
+plans (`kh_worker_plan`) and shared wave gates/flags/IPC buffers in the
+carve: the trigger worker waits on ARM, sleeps, signals MASTER, and the
+roles cross-signal hole/group/guard gates around their timed sends. Join
+logs every native result (tick pairs bracket each send); a readback phase
+dumps the pin/clear/preRelease/request reply buffers. Validated end-to-end
+in m2e.6 — except the sends themselves, which still return errors (no
+per-role cloned client sessions yet; pin/clear/preRelease need
+domain-wrapped packets on the dedicated root session).

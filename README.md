@@ -90,6 +90,11 @@ Validated on hardware (Switch 2, Smash 13.0.5):
   hardware (11/11, delta 0), LightEvent gates, `CreateThread`/`StartThread` workers
   running main-gadget chains, raw-SVC poll/join + `DestroyThread` — 13/13 workers
   joined and verified both sequentially (m2d.15) and concurrently (m2d.17)
+- kaiHEN M2e concurrent wave (`wave=1`): the real 13 role plans run concurrently
+  with correct gate choreography (ARM → trigger signals MASTER → cross-signals),
+  valid CMIF packets in the send buffers, full per-step result logging and
+  reply-buffer readback — validated end-to-end (m2e.6). Sends currently return
+  errors (no per-role cloned sessions / domain packets yet); see below
 
 Not included (explicitly out of scope / deferred):
 
@@ -180,20 +185,25 @@ fallback for other builds. A `KAIHEN: M2d failed at ...` line, a `STATE IS
 UNSAFE` line, or a missing `M2d threads ok` means the lifecycle chain did not
 qualify: keep the log, restart the console if the state is UNSAFE, and stop.
 
-### Where we left off (2026-12-24, build m2d.17, commit `f5f9ad3`)
+### Where we left off (2026-12-24, build m2e.6, commit `6bb0acc`)
 
 - **Validated on hardware:** M0 self-test, M1 bulk transport, M2a FS sessions +
   storage reads, M2b period control, M2d bring-up 13/13 sequential (m2d.15)
-  and **concurrent** (m2d.17: all 13 created parked, signaled, joined,
-  verified; per-worker stacks fixed the alias-mapping crash from m2d.16).
-- **Immediate next step:** M2e — concurrent gate wave running the real role
-  plans (`kh_worker_plan`) instead of the trivial bring-up plan.
-- **After that:** M2e concurrent gate wave with the real role plans
-  (`kh_worker_plan`: waits/sleeps/IPC sends; `SEND` is now mapped to
-  `SendSyncRequest(handle, buffer, size)`), then FS memory writes behind
-  allowlist/ledger, M3 retained memory + RO install, M4 FS qualification
-  (`v0.1.0-fs-qualified`), M5 kaiHEN SD staging, M6 HEN start
-  (`v0.2.0-kaihen`).
+  and concurrent (m2d.17), and the M2e concurrent wave with real role plans
+  and valid CMIF packets (m2e.6): full gate choreography, all step results
+  logged, reply buffers read back, shared completed/hole flags verified.
+- **Known gap (next increment):** wave sends return errors — most client
+  handles are invalid (`0xe401`; per-role cloned sessions not yet opened)
+  and the pin send reaches fsp-srv but errors (needs the dedicated-root
+  domain packet context, upstream `context(bytes, 9)`, on the domain
+  session). Reply buffers therefore contain no SFCO yet.
+- **Immediate next steps:** (1) open per-role cloned client sessions and
+  pass real handles to the wave; (2) build domain-wrapped pin/clear/
+  preRelease packets for the dedicated root and confirm SFCO replies;
+  (3) then the FS probe profiles (paths/reads/canary) on top of the wave,
+  FS memory writes behind allowlist/ledger, M3 retained memory + RO
+  install, M4 FS qualification (`v0.1.0-fs-qualified`), M5 kaiHEN SD
+  staging, M6 HEN start (`v0.2.0-kaihen`).
 - **Hard lessons (do not repeat):** `ThreadType+0` is a manager prev-link,
   not self — nn::os calls fed through a deref gadget get the sentinel;
   never re-zero a ThreadType still linked in the manager list (call
