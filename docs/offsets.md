@@ -55,6 +55,36 @@ to `sdk_base = main_base + 0x154f4000` unless noted.
 | raw `svc #0x0b` SleepThread | `0x38985c` |
 | raw `svc #0x16` CloseHandle | `0x3898ec` |
 | raw `ret` stub (idle target) | `0x389860` |
+| `nn::os::InitializeLightEvent` | `0x32ea20` |
+| `nn::os::detail::SignalLightEventImpl` | `0x32ea70` |
+| `nn::os::detail::WaitLightEventImpl` | `0x32ec00` |
+| `nn::os::TryWaitLightEvent` | `0x32ed70` |
+| `nn::os::ClearLightEvent` | `0x32ebc0` |
+| `nn::os::WaitThread` | `0x331d20` |
+| `nn::os::TryWaitThread` | `0x331d00` |
+| `nn::os::DestroyThread` | `0x331960` |
+| `nn::os::GetCurrentThread` | `0x331c40` |
+| `nn::os::GetSystemTick` | `0x332600` |
+| `nn::os::GetSystemTickFrequency` | `0x332610` |
+| `nn::os::GetThreadPriority` | `0x331cb0` |
+| `nn::crypto::GenerateSha256Hash` | `0x176fe0` |
+| raw `svc #0x08` CreateThread wrapper | `0x389834` |
+| raw `svc #0x09` StartThread wrapper | `0x38984c` |
+| raw `svc #0x0a` ExitThread wrapper | `0x389854` |
+| raw `svc #0x18` WaitSynchronization wrapper | `0x3898fc` |
+| svc WaitForAddress / SignalToAddress wrappers | `0x389a24` / `0x389a2c` |
+| `nn::socket::Socket` thunk | `0x36ae60` |
+| `nn::socket::Connect` thunk | `0x36ad70` |
+| `nn::socket::Send` thunk | `0x36acf0` |
+| `nn::socket::Close` thunk | `0x36aeb0` |
+| `nn::socket::Fcntl` | `0x36afa0` |
+| `nn::socket::Poll` thunk | `0x36aef0` |
+
+Authoritative generated form: `exploit/kaihen/sdk_constants.h`
+(`tools/gen_smash_sdk_header.py` reads the local decompressed `sdk.elf`;
+37 entries with guard bytes). Upstream ns2jb SDK tables do **not** match
+this nnSdk build byte-for-byte, except thread `current`/`longjmp`, event
+`waitAddress`/`signalAddress`, and timing `tick`/`frequency`/`priority`.
 
 ## Scratch layout (main-relative)
 
