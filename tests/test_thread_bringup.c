@@ -587,6 +587,69 @@ static void test_code_resolution(void) {
     assert(kh_tb_search_found(&tb, 0x1000) == -1); /* failed sequence is closed */
 }
 
+
+static void test_wave(void) {
+    KhTb tb;
+    KhStateNow state = ready_state();
+    uint32_t clients[KH_TB_MAX];
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) clients[i] = 0x100 + i;
+    assert(kh_tb_begin_wave(&tb, &state, 0x40, clients) == 0);
+    assert(tb.wave && tb.count == KH_TB_MAX && tb.wave_root == 0x40);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1, 7) == 0);
+    /* Wave events: one delivery for all five shared gates. */
+    assert(tb.phase == KH_TB_PHASE_EVENTS);
+    assert(kh_tb_events_ready(&tb, 1) == 0);
+    assert(tb.phase == KH_TB_PHASE_FRAME && tb.current == 0);
+
+    /* Real role plans: commit waits on master, trigger waits on arm. */
+    KhPlan plan;
+    assert(kh_tb_plan(&tb, 0, TEST_SDK, &plan) == 0);
+    assert(plan.steps[0].kind == KH_STEP_WAIT);
+    assert(plan.steps[0].args[0] == TEST_ALLOC + KH_TB_WAVE_GATE + KH_GATE_MASTER * KH_TB_WAVE_GATE_STRIDE);
+    assert(plan.steps[0].function == TEST_SDK + KH_CODE_EVENT_WAIT);
+    assert(kh_tb_plan(&tb, KH_ROLE_TRIGGER, TEST_SDK, &plan) == 0);
+    assert(plan.steps[0].args[0] == TEST_ALLOC + KH_TB_WAVE_GATE + KH_GATE_ARM * KH_TB_WAVE_GATE_STRIDE);
+
+    static uint8_t frame[KH_TB_FRAME_BYTES];
+    KhFrameProof proof;
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(kh_tb_frame(&tb, i, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+        assert(tb.expected[i] == proof.native_calls && proof.native_calls >= 3);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_CREATE);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_created(&tb, 0, TEST_THREAD + i * 8, KH_FRAME_SENTINEL) == 0);
+    assert(tb.phase == KH_TB_PHASE_SIGNAL);
+    /* One ARM signal releases the trigger, which signals master itself. */
+    assert(kh_tb_signaled(&tb, 1) == 0);
+    assert(tb.phase == KH_TB_PHASE_TRYWAIT && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_polled(&tb, 1, 1) == 0);
+    assert(tb.phase == KH_TB_PHASE_JOIN);
+    uint64_t values[32] = {0};
+    /* A short result block fails the join; the exact count passes. */
+    assert(kh_tb_joined(&tb, 0, 0, values, 3) == -1 && tb.failure == KH_TB_FAIL_RESULT);
+    assert(kh_tb_begin_wave(&tb, &state, 0x40, clients) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1, 7) == 0);
+    assert(kh_tb_events_ready(&tb, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(kh_tb_frame(&tb, i, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_created(&tb, 0, TEST_THREAD + i * 8, KH_FRAME_SENTINEL) == 0);
+    assert(kh_tb_signaled(&tb, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) assert(kh_tb_polled(&tb, 1, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_joined(&tb, 0, 0, values, tb.expected[i]) == 0);
+    assert(tb.phase == KH_TB_PHASE_VERIFY && tb.joined == KH_TB_MAX);
+    assert(kh_tb_verified(&tb, 1, 1) == 0);
+    assert(kh_tb_done(&tb));
+}
+
 int main(void) {
     test_begin();
     test_layout();
@@ -596,6 +659,7 @@ int main(void) {
     test_thirteen();
     test_failures();
     test_code_resolution();
+    test_wave();
     test_names();
     puts("test_thread_bringup: ok");
     return 0;
