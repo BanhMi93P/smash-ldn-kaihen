@@ -647,6 +647,11 @@ static void test_wave(void) {
         assert(kh_tb_joined(&tb, 0, 0, values, tb.expected[i]) == 0);
     assert(tb.phase == KH_TB_PHASE_VERIFY && tb.joined == KH_TB_MAX);
     assert(kh_tb_verified(&tb, 1, 1) == 0);
+    assert(tb.phase == KH_TB_PHASE_READBACK && tb.current == 0);
+    for (uint32_t s = 0; s < 3; s++) {
+        assert(tb.current == s);
+        assert(kh_tb_readback_done(&tb, 1) == 0);
+    }
     assert(kh_tb_done(&tb));
 }
 
