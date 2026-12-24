@@ -119,6 +119,6 @@ concurrent workers cannot share one). Layout is carved from the single owned
 worker allocation at `worker+0x20000`. `threads` in `kaihen.cfg` selects
 1..13 (0 disables). Requires READY; any failure fails closed to UNSAFE.
 
-Hardware status: sequential 13/13 workers validated (m2d.15). Concurrent
-mode built in m2d.16/17 (per-worker stacks fixed an alias-mapping crash on
-the second create) and awaiting validation — see README "Where we left off".
+Hardware status: sequential 13/13 validated (m2d.15); concurrent mode
+validated in m2d.17 (all 13 created parked, then signaled/joined/verified;
+per-worker stacks fixed an alias-mapping crash on the second create).

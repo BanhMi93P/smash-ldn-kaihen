@@ -89,7 +89,7 @@ Validated on hardware (Switch 2, Smash 13.0.5):
 - kaiHEN M2d worker bring-up: Smash-derived SDK code table verified byte-exact on
   hardware (11/11, delta 0), LightEvent gates, `CreateThread`/`StartThread` workers
   running main-gadget chains, raw-SVC poll/join + `DestroyThread` — 13/13 workers
-  sequentially joined and verified (m2d.15)
+  joined and verified both sequentially (m2d.15) and concurrently (m2d.17)
 
 Not included (explicitly out of scope / deferred):
 
@@ -148,8 +148,8 @@ layout carved from the single owned worker allocation (`worker+0x20000`).
 `threads` in `sdmc:/switch/kaihen.cfg` selects 1..13 (`0` disables; default 1).
 It only runs in the READY safety state and marks UNSAFE on any failure.
 
-Sequential mode is fully validated on hardware (13/13, m2d.15). Concurrent
-mode (m2d.16+) is built but not yet validated — see "Where we left off" below.
+Both sequential (m2d.15) and concurrent (m2d.17) modes are validated on
+hardware: all 13 threads created parked, then signaled, joined, verified.
 
 Owner-run hardware check for M2b (copy the NRO to SW1, press X, stage 0, A,
 connect), expected lines in `sdmc:/switch/smash-ldn-exploit.log`:
@@ -183,15 +183,11 @@ qualify: keep the log, restart the console if the state is UNSAFE, and stop.
 ### Where we left off (2026-12-24, build m2d.17, commit `f5f9ad3`)
 
 - **Validated on hardware:** M0 self-test, M1 bulk transport, M2a FS sessions +
-  storage reads, M2b period control, M2d sequential bring-up 13/13 (m2d.15).
-- **Built, awaiting hardware validation:** M2d *concurrent* bring-up
-  (phase-outer state machine, per-worker frames/stacks; m2d.16 + m2d.17).
-- **Last run:** m2d.16 crashed Smash on the second concurrent create
-  (shared nn::os stack buffer alias-mapping collision). m2d.17 gives each
-  worker its own stack buffer and is uploaded to SW1.
-- **Immediate next step:** restart console/game (Smash crashed), rerun
-  X → stage 0 → A with `threads=13` in `kaihen.cfg`, confirm
-  `bring-up done workers=13` in concurrent shape (all creates before signals).
+  storage reads, M2b period control, M2d bring-up 13/13 sequential (m2d.15)
+  and **concurrent** (m2d.17: all 13 created parked, signaled, joined,
+  verified; per-worker stacks fixed the alias-mapping crash from m2d.16).
+- **Immediate next step:** M2e — concurrent gate wave running the real role
+  plans (`kh_worker_plan`) instead of the trivial bring-up plan.
 - **After that:** M2e concurrent gate wave with the real role plans
   (`kh_worker_plan`: waits/sleeps/IPC sends; `SEND` is now mapped to
   `SendSyncRequest(handle, buffer, size)`), then FS memory writes behind
