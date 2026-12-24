@@ -71,9 +71,9 @@ static void test_plans(void) {
     assert(commit->steps[2].kind == KH_STEP_TICK);
     assert(strcmp(commit->steps[2].name, "start") == 0);
     assert(commit->steps[3].kind == KH_STEP_SEND);
-    assert(commit->steps[3].args[0] == ctx.requests[KH_ROLE_COMMIT]);
-    assert(commit->steps[3].args[1] == 4096);
-    assert(commit->steps[3].args[2] == ctx.clients[KH_ROLE_COMMIT]);
+    assert(commit->steps[3].args[0] == ctx.clients[KH_ROLE_COMMIT]);
+    assert(commit->steps[3].args[1] == ctx.requests[KH_ROLE_COMMIT]);
+    assert(commit->steps[3].args[2] == 4096);
     assert(commit->steps[5].kind == KH_STEP_SET_BYTE);
     assert(commit->steps[5].args[0] == ctx.completed_flag);
 
@@ -99,10 +99,10 @@ static void test_plans(void) {
     int clear = step_index(release, "clearReport");
     int memory = step_index(release, "preRelease");
     assert(pin > 0 && clear > pin && memory > clear);
-    assert(release->steps[pin].args[0] == ctx.pin_buffer);
-    assert(release->steps[clear].args[0] == ctx.clear_report_buffer);
-    assert(release->steps[memory].args[0] == ctx.pre_release_buffer);
-    assert(release->steps[pin].args[2] == ctx.root);
+    assert(release->steps[pin].args[1] == ctx.pin_buffer);
+    assert(release->steps[clear].args[1] == ctx.clear_report_buffer);
+    assert(release->steps[memory].args[1] == ctx.pre_release_buffer);
+    assert(release->steps[pin].args[0] == ctx.root);
     assert(release->steps[release->count - 1].kind == KH_STEP_SIGNAL);
     assert(release->steps[release->count - 1].args[0] ==
            ctx.gates[KH_GATE_GROUP_RELEASED]);

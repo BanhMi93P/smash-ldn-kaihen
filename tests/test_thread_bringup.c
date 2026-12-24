@@ -80,6 +80,7 @@ static void test_layout(void) {
     KhTbWorker second;
     assert(kh_tb_layout(&tb, 1, &second) == 0);
     assert(second.slot == worker.slot + KH_TB_LAYOUT_SLOT_STRIDE);
+    assert(second.frame == worker.frame + KH_TB_LAYOUT_FRAME_STRIDE);
     assert(second.start_gate == worker.start_gate + KH_TB_LAYOUT_GATE_STRIDE);
     assert(second.flag == worker.flag + KH_TB_LAYOUT_FLAG_STRIDE);
     assert(kh_tb_layout(&tb, 2, &worker) == -1);
@@ -262,11 +263,44 @@ static void test_thirteen(void) {
     assert(kh_tb_begin(&tb, KH_TB_MAX, &state) == 0);
     assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
     assert(kh_tb_code_ready(&tb, 1, 7) == 0);
+    /* Phase-outer: complete each phase for all thirteen workers. */
     for (uint32_t i = 0; i < KH_TB_MAX; i++) {
         assert(tb.current == i && tb.phase == KH_TB_PHASE_EVENTS);
-        run_one(&tb);
+        assert(kh_tb_events_ready(&tb, 1) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_FRAME && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_FRAME);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_CREATE && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_CREATE);
+        assert(kh_tb_created(&tb, 0, TEST_THREAD + i * 8, KH_FRAME_SENTINEL) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_SIGNAL && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_SIGNAL);
+        assert(kh_tb_signaled(&tb, 1) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_TRYWAIT && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_TRYWAIT);
+        assert(kh_tb_polled(&tb, 1, 1) == 0);
+        assert(tb.polls == 0); /* reset per worker */
+    }
+    assert(tb.phase == KH_TB_PHASE_JOIN && tb.current == 0);
+    uint64_t values[KH_TB_RESULT_COUNT] = {0, 0, 0x99};
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_JOIN);
+        assert(kh_tb_joined(&tb, 0, 0x99, values, KH_TB_RESULT_COUNT) == 0);
         assert(tb.joined == i + 1);
         assert(tb.thread[i] == TEST_THREAD + i * 8);
+    }
+    assert(tb.phase == KH_TB_PHASE_VERIFY && tb.current == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(tb.current == i && tb.phase == KH_TB_PHASE_VERIFY);
+        assert(kh_tb_verified(&tb, 1, 1) == 0);
     }
     assert(kh_tb_done(&tb));
 }

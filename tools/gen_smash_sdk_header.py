@@ -54,7 +54,7 @@ ENTRIES = [
     ("ALLOCATE",            0x3331f0, 0x34,  "nn::os::AllocateMemory(addr, size) (provisional)"),
     ("FREE",                0x3332a0, 0x34,  "nn::os::FreeMemoryPages(addr, size) (provisional)"),
     ("GETSERVICE",          0x369ce0, 0x20,  "hipc GetService wrapper used by the proven bridge jobs"),
-    ("SEND",                0x36acf0, 0x04,  "nn::socket::Send thunk (fd, buf, len, flags)"),
+    ("SEND",                0x367650, 0x60,  "nn::sf::hipc::SendSyncRequest(handle, buf, size)"),
     ("CLOSE",               0x3898ec, 0x08,  "svc #0x16 CloseHandle wrapper"),
     ("SOCKET",              0x36ae60, 0x04,  "nn::socket::Socket thunk (family, type, protocol)"),
     ("CONNECT",             0x36ad70, 0x04,  "nn::socket::Connect thunk (fd, sockaddr, len)"),
