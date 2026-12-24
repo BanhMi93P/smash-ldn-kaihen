@@ -185,22 +185,26 @@ fallback for other builds. A `KAIHEN: M2d failed at ...` line, a `STATE IS
 UNSAFE` line, or a missing `M2d threads ok` means the lifecycle chain did not
 qualify: keep the log, restart the console if the state is UNSAFE, and stop.
 
-### Where we left off (2026-12-24, build m2e.15, commit `cf17605`)
+### Where we left off (2026-12-24, build m2e.18, commit `52b055f`)
 
 - **Validated on hardware:** M0 self-test, M1 bulk transport, M2a FS sessions +
   storage reads, M2b period control, M2d bring-up 13/13 sequential (m2d.15)
   and concurrent (m2d.17), and the M2e concurrent wave with real role plans
   and valid CMIF packets (m2e.6): full gate choreography, all step results
   logged, reply buffers read back, shared completed/hole flags verified.
-- **Wave sends (m2e.15):** pin/clear/preRelease succeed on the plain root
+- **Wave sends (m2e.18):** pin/clear/preRelease succeed on the plain root
   session. Per-role requests are domain packets on cloned sessions:
-  domain cmd 200 replies SFCO result 0 for roles 1-10 (`0x328e02` FS error
-  after that — storage-open limit with pin's open); plain packets and
-  domain cmd 10 (any context tried) fail at transport (`0xF601`).
-  Per-role profile payloads replace the cmd-200 placeholders next.
+  domain cmd 200 replies SFCO result 0 until the storage-open limit
+  (~11 concurrent opens incl. pin's, then FS error `0x328e02`); plain
+  packets and domain cmd 10 (any context tried) fail at transport
+  (`0xF601`). Opened storages are now collected from replies and closed
+  after the wave (plain handle + domain close-object per clone), so
+  repeated runs in one boot stay under the limit. Per-role profile
+  payloads replace the cmd-200 placeholders next.
 - **Done since:** per-role cloned client sessions from one dedicated
   domain session (m2e.10, after GetService exhaustion in m2e.9);
-  domain request packets transport-proven on clones (m2e.13 matrix).
+  domain request packets transport-proven on clones (m2e.13 matrix);
+  storage lifecycle closed out after each wave (m2e.16-18).
 - **Immediate next steps:** (1) FS probe profiles on the wave (per-role
   real payloads: paths/reads/canary/commit with correct object ids,
   storage handles closed between waves); (2) FS memory writes behind

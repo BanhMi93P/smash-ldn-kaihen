@@ -130,11 +130,14 @@ roles cross-signal hole/group/guard gates around their timed sends. Join
 logs every native result (tick pairs bracket each send); a readback phase
 dumps the pin/clear/preRelease/request reply buffers.
 
-Send-path status (m2e.15): per-role clients are CloneObject handles from
+Send-path status (m2e.18): per-role clients are CloneObject handles from
 one dedicated domain session (13 separate GetService sessions exhaust
 fsp-srv's budget). Pin/clear/preRelease succeed as plain packets on the
 plain root session. Per-role requests are domain packets on the clones:
-cmd 200 replies SFCO success for roles 1-10, then FS error `0x328e02`
-(storage-open limit); plain packets and domain cmd 10 fail at transport
-(kernel `0xF601`, remapped by SendSyncRequest to `0x25a0b`). Profile
-payloads replace the cmd-200 placeholders next.
+cmd 200 replies SFCO success until the storage-open limit (~11 concurrent
+opens incl. pin's), then FS error `0x328e02`; plain packets and domain
+cmd 10 fail at transport (kernel `0xF601`, remapped by SendSyncRequest to
+`0x25a0b`). Opened storages are collected from replies (plain moved
+handle; domain object ids per clone) and closed after the wave — plain
+via svcClose, domain via close-object packets on the owning clone.
+Profile payloads replace the cmd-200 placeholders next.
