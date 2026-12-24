@@ -185,25 +185,28 @@ fallback for other builds. A `KAIHEN: M2d failed at ...` line, a `STATE IS
 UNSAFE` line, or a missing `M2d threads ok` means the lifecycle chain did not
 qualify: keep the log, restart the console if the state is UNSAFE, and stop.
 
-### Where we left off (2026-12-24, build m2e.6, commit `6bb0acc`)
+### Where we left off (2026-12-24, build m2e.15, commit `cf17605`)
 
 - **Validated on hardware:** M0 self-test, M1 bulk transport, M2a FS sessions +
   storage reads, M2b period control, M2d bring-up 13/13 sequential (m2d.15)
   and concurrent (m2d.17), and the M2e concurrent wave with real role plans
   and valid CMIF packets (m2e.6): full gate choreography, all step results
   logged, reply buffers read back, shared completed/hole flags verified.
-- **Known gap (next increment):** wave sends return errors — most client
-  handles are invalid (`0xe401`; per-role cloned sessions not yet opened)
-  and the pin send reaches fsp-srv but errors (needs the dedicated-root
-  domain packet context, upstream `context(bytes, 9)`, on the domain
-  session). Reply buffers therefore contain no SFCO yet.
-- **Immediate next steps:** (1) open per-role cloned client sessions and
-  pass real handles to the wave; (2) build domain-wrapped pin/clear/
-  preRelease packets for the dedicated root and confirm SFCO replies;
-  (3) then the FS probe profiles (paths/reads/canary) on top of the wave,
-  FS memory writes behind allowlist/ledger, M3 retained memory + RO
-  install, M4 FS qualification (`v0.1.0-fs-qualified`), M5 kaiHEN SD
-  staging, M6 HEN start (`v0.2.0-kaihen`).
+- **Wave sends (m2e.15):** pin/clear/preRelease succeed on the plain root
+  session. Per-role requests are domain packets on cloned sessions:
+  domain cmd 200 replies SFCO result 0 for roles 1-10 (`0x328e02` FS error
+  after that — storage-open limit with pin's open); plain packets and
+  domain cmd 10 (any context tried) fail at transport (`0xF601`).
+  Per-role profile payloads replace the cmd-200 placeholders next.
+- **Done since:** per-role cloned client sessions from one dedicated
+  domain session (m2e.10, after GetService exhaustion in m2e.9);
+  domain request packets transport-proven on clones (m2e.13 matrix).
+- **Immediate next steps:** (1) FS probe profiles on the wave (per-role
+  real payloads: paths/reads/canary/commit with correct object ids,
+  storage handles closed between waves); (2) FS memory writes behind
+  allowlist/ledger; (3) M3 retained memory + RO install; (4) M4 FS
+  qualification (`v0.1.0-fs-qualified`); (5) M5 kaiHEN SD staging;
+  (6) M6 HEN start (`v0.2.0-kaihen`).
 - **Hard lessons (do not repeat):** `ThreadType+0` is a manager prev-link,
   not self — nn::os calls fed through a deref gadget get the sentinel;
   never re-zero a ThreadType still linked in the manager list (call

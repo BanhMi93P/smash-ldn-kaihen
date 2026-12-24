@@ -128,7 +128,13 @@ plans (`kh_worker_plan`) and shared wave gates/flags/IPC buffers in the
 carve: the trigger worker waits on ARM, sleeps, signals MASTER, and the
 roles cross-signal hole/group/guard gates around their timed sends. Join
 logs every native result (tick pairs bracket each send); a readback phase
-dumps the pin/clear/preRelease/request reply buffers. Validated end-to-end
-in m2e.6 — except the sends themselves, which still return errors (no
-per-role cloned client sessions yet; pin/clear/preRelease need
-domain-wrapped packets on the dedicated root session).
+dumps the pin/clear/preRelease/request reply buffers.
+
+Send-path status (m2e.15): per-role clients are CloneObject handles from
+one dedicated domain session (13 separate GetService sessions exhaust
+fsp-srv's budget). Pin/clear/preRelease succeed as plain packets on the
+plain root session. Per-role requests are domain packets on the clones:
+cmd 200 replies SFCO success for roles 1-10, then FS error `0x328e02`
+(storage-open limit); plain packets and domain cmd 10 fail at transport
+(kernel `0xF601`, remapped by SendSyncRequest to `0x25a0b`). Profile
+payloads replace the cmd-200 placeholders next.
