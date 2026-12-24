@@ -186,8 +186,8 @@ static void test_frame(void) {
     KhFrameLayout layout;
     assert(kh_frame_layout(1, 0, &layout) == 0);
     assert(layout.slots_offset == 0x808);
-    assert(layout.chain_offset == 0x2000);
-    assert(layout.size == 0x4000);
+    assert(layout.chain_offset == 0x1400);
+    assert(layout.size == 0x2000);
     assert(kh_frame_layout(1, 1, &layout) == 0);
     assert(layout.chain_offset == KH_FRAME_FIXED_CHAIN && layout.size == 0x30000);
     assert(kh_frame_layout(0, 0, &layout) == -1);
@@ -238,14 +238,14 @@ static void test_frame_build(void) {
     assert(count == 6);
     assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, frame,
                           sizeof(frame), &proof) == 0);
-    assert(proof.bytes == 0x4000);
+    assert(proof.bytes == 0x3000);
     assert(proof.logical_calls == 6 && proof.native_calls == 6);
-    assert(proof.chain_offset == 0x2000 && proof.slots_offset == 0x830);
+    assert(proof.chain_offset == 0x1400 && proof.slots_offset == 0x830);
     assert(proof.result_offset == 0x800 + 5 * 8);
     assert(get64(frame, 0x10) == 0);
     assert(get64(frame, 0x30) == ctx.gates[KH_GATE_MASTER]);
     assert(get64(frame, 0x58) == TEST_MAIN + KH_MAIN_G1);
-    assert(get64(frame, 0x68) == TEST_BASE + 0x2000);
+    assert(get64(frame, 0x68) == TEST_BASE + 0x1400);
     for (uint32_t i = 0; i < 6; i++) {
         uint32_t blk = proof.chain_offset + i * KH_FRAME_CALL_BYTES;
         assert(proof.logical_result_indices[i] == i);
