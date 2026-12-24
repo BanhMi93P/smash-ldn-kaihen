@@ -343,9 +343,10 @@ static void test_frame_build(void) {
     bad.args[0] = 0x1002;
     assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
                           &proof) == -1);
+    /* A dynamic source above 4 GiB is fine: the load is a full-width memcpy. */
     bad.args[0] = 0x100000000ULL;
     assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
-                          &proof) == -1);
+                          &proof) == 0);
     bad.args[0] = 0x1000;
     bad.dynamic = 1u << 4;
     assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, &bad, 1, 0, frame, sizeof(frame),
