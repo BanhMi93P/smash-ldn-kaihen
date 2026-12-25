@@ -48,6 +48,18 @@ int main(void) {
     assert(kh_domain_request(out, 0, 1, NULL, 0, 0) == -1);
     assert(kh_domain_close_object(out, 0, 0) == -1);
 
+    /* Context wrap (upstream probe wave): plain packet becomes type 6 with
+       version 1 and the token in the CMIF header, command preserved. */
+    assert(kh_cmif_packet(out, 10, NULL, 0, 0, NULL, 0, NULL, 0, NULL, 0) == 0);
+    assert(kh_cmif_apply_context(out, 3) == 0);
+    assert((out[0] & 0xf) == 6);                 /* RequestWithContext */
+    assert(out[20] == 1 && out[21] == 0 && out[22] == 0 && out[23] == 0); /* version */
+    assert(out[24] == 10 && out[25] == 0);       /* command preserved */
+    assert(out[28] == 3 && out[29] == 0 && out[30] == 0 && out[31] == 0); /* token */
+    /* SFCI sits at +16 for a descriptor-free packet; garbage is refused. */
+    memset(out, 0xff, sizeof(out));
+    assert(kh_cmif_apply_context(out, 9) == -1);
+
     /* A domain request can carry map descriptors (a storage read). */
     uint8_t read_input[16];
     memset(read_input, 0, sizeof(read_input));
