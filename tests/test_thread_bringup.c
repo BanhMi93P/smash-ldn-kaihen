@@ -95,14 +95,19 @@ static void test_layout(void) {
     assert(KH_TB_WAVE_CANARY_PATH < KH_TB_WAVE_REQUESTS ||
            KH_TB_WAVE_CANARY_PATH >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
 
-    /* Same rule for tail0's send pattern: its own page, distinct from the
-       canary path page and from every IPC request page. */
-    assert((KH_TB_WAVE_TAIL0_DATA & 0xfff) == 0);
-    assert(KH_TB_WAVE_TAIL0_DATA != KH_TB_WAVE_CANARY_PATH);
-    assert(KH_TB_WAVE_TAIL0_DATA >= KH_TB_WAVE_TRIGGER_INPUT + 0x1000);
-    assert(KH_TB_WAVE_TAIL0_DATA + 0x1000 <= KH_TB_WAVE_OUTPUT);
-    assert(KH_TB_WAVE_TAIL0_DATA < KH_TB_WAVE_REQUESTS ||
-           KH_TB_WAVE_TAIL0_DATA >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
+    /* Tail extent pieces: own pages, distinct from canary/filler/guard. */
+    const uint32_t tail_pages[] = {KH_TB_WAVE_TAIL_IN0, KH_TB_WAVE_TAIL_IN1,
+                                   KH_TB_WAVE_TAIL_IN2, KH_TB_WAVE_TAIL_IN3};
+    for (uint32_t i = 0; i < sizeof(tail_pages) / sizeof(tail_pages[0]); i++) {
+        assert((tail_pages[i] & 0xfff) == 0);
+        assert(tail_pages[i] >= KH_TB_WAVE_TRIGGER_INPUT + 0x1000);
+        assert(tail_pages[i] + 0x1000 <= KH_TB_WAVE_OUTPUT);
+        assert(tail_pages[i] != KH_TB_WAVE_CANARY_PATH);
+        assert(tail_pages[i] < KH_TB_WAVE_REQUESTS ||
+               tail_pages[i] >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
+        for (uint32_t j = i + 1; j < sizeof(tail_pages) / sizeof(tail_pages[0]); j++)
+            assert(tail_pages[i] != tail_pages[j]);
+    }
 
     /* Filler/guard RenameFile path buffers each need their own page too,
        all distinct and inside the carve. */
@@ -113,7 +118,7 @@ static void test_layout(void) {
         assert(wave_pages[i] >= KH_TB_WAVE_TRIGGER_INPUT + 0x1000);
         assert(wave_pages[i] + 0x1000 <= KH_TB_WAVE_OUTPUT);
         assert(wave_pages[i] != KH_TB_WAVE_CANARY_PATH);
-        assert(wave_pages[i] != KH_TB_WAVE_TAIL0_DATA);
+        assert(wave_pages[i] != KH_TB_WAVE_TAIL_IN0);
         for (uint32_t j = i + 1; j < sizeof(wave_pages) / sizeof(wave_pages[0]); j++)
             assert(wave_pages[i] != wave_pages[j]);
     }
