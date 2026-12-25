@@ -55,6 +55,7 @@ int main(void) {
     assert(kh_fs_mut_path_packet(got, 1, NULL, 0, 0x1000) == 0);
     assert(kh_fs_mut_path_packet(got, 2, NULL, 0, 0x1000) == 0);
     assert(kh_fs_mut_path_packet(got, 3, NULL, 0, 0x1000) == 0);
+    assert(kh_fs_mut_path_packet(got, 4, NULL, 0, 0x1000) == 0);
     assert(kh_fs_mut_path_packet(got, 5, NULL, 0, 0x1000) == -1);
     assert(kh_fs_mut_path_packet(got, 7, NULL, 0, 0x1000) == -1);
     assert(kh_fs_mut_path_packet(got, 2, NULL, 0, 0) == -1);
