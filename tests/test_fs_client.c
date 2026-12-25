@@ -44,6 +44,22 @@ int main(void) {
     assert(kh_fs_path_packet(got, 8, NULL, 0, 0) == -1);
     assert(kh_fs_path_packet(got, 8, NULL, 0, 1ULL << 39) == -1);
 
+    /* Mutating path commands (create/delete file/dir) use the same packet
+       shape but a separate allowlist, so read-only callers cannot widen. */
+    u8 create_input[16] = {0};
+    put64(create_input + 8, 1);
+    KhPathDescriptor create_desc = {0x123456789aULL, 0x301};
+    assert(kh_path_packets(expected, 0, create_input, sizeof(create_input), &create_desc, 1) == 0);
+    assert(kh_fs_mut_path_packet(got, 0, create_input, sizeof(create_input), 0x123456789aULL) == 0);
+    assert(memcmp(expected, got, sizeof(got)) == 0);
+    assert(kh_fs_mut_path_packet(got, 1, NULL, 0, 0x1000) == 0);
+    assert(kh_fs_mut_path_packet(got, 2, NULL, 0, 0x1000) == 0);
+    assert(kh_fs_mut_path_packet(got, 3, NULL, 0, 0x1000) == 0);
+    assert(kh_fs_mut_path_packet(got, 5, NULL, 0, 0x1000) == -1);
+    assert(kh_fs_mut_path_packet(got, 7, NULL, 0, 0x1000) == -1);
+    assert(kh_fs_mut_path_packet(got, 2, NULL, 0, 0) == -1);
+    assert(kh_fs_mut_path_packet(got, 2, NULL, 0, 1ULL << 39) == -1);
+
     /* Directory entries: name, type, size; hostile names are rejected. */
     u8 raw[2 * 0x310];
     memset(raw, 0, sizeof(raw));
