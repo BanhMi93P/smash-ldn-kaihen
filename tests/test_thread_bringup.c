@@ -86,6 +86,15 @@ static void test_layout(void) {
     assert(second.flag == worker.flag + KH_TB_LAYOUT_FLAG_STRIDE);
     assert(kh_tb_layout(&tb, 2, &worker) == -1);
 
+    /* The canary path buffer must be its own page-aligned page: descriptors
+       pointing inside the 4 KiB IPC page are rejected by the kernel
+       (0xd401 InvalidMemoryState, observed in m2f.22) before FS dispatch. */
+    assert((KH_TB_WAVE_CANARY_PATH & 0xfff) == 0);
+    assert(KH_TB_WAVE_CANARY_PATH >= KH_TB_WAVE_TRIGGER_INPUT + 0x1000);
+    assert(KH_TB_WAVE_CANARY_PATH + 0x1000 <= KH_TB_WAVE_OUTPUT);
+    assert(KH_TB_WAVE_CANARY_PATH < KH_TB_WAVE_REQUESTS ||
+           KH_TB_WAVE_CANARY_PATH >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
+
     /* The malloc pointer is aligned up and the usable size shrinks. */
     KhTb aligned;
     assert(kh_tb_begin(&aligned, 1, &state) == 0);
