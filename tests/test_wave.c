@@ -70,7 +70,7 @@ int main(void) {
         0x108, 0x109, 0x10a, 0x10b, 0x10c, 0x10d, 0x201, 0x202, 0x301
     };
     uint32_t closes[16], close_count = 0;
-    assert(kh_wave_session_closes(dedicated, 13, copied, 0x301,
+    assert(kh_wave_session_closes(dedicated, 13, copied, 2, 0x301,
                                   closes, 16, &close_count) == 0);
     assert(close_count == 16 && memcmp(closes, expected, sizeof(expected)) == 0);
     for (uint32_t i = 0; i < close_count; i++) assert(closes[i] != 0x777);
@@ -79,16 +79,23 @@ int main(void) {
        output capacity fail instead of producing a partial cleanup plan. */
     uint32_t aliased[3] = {1, 2, 3};
     copied[0] = 3; copied[1] = 4;
-    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+    assert(kh_wave_session_closes(aliased, 3, copied, 2, 4,
                                   closes, 16, &close_count) == 0);
     assert(close_count == 4 && closes[0] == 1 && closes[1] == 2 &&
            closes[2] == 3 && closes[3] == 4);
     copied[0] = 0;
-    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+    assert(kh_wave_session_closes(aliased, 3, copied, 2, 4,
                                   closes, 16, &close_count) == -1);
     copied[0] = 3;
-    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+    assert(kh_wave_session_closes(aliased, 3, copied, 2, 4,
                                   closes, 3, &close_count) == -1);
+    /* Seven copied sessions (commit/canary/filler/guard/trigger roles). */
+    uint32_t seven[7] = {0x201, 0x202, 0x203, 0x204, 0x205, 0x206, 0x207};
+    uint32_t closes7[21];
+    assert(kh_wave_session_closes(dedicated, 13, seven, 7, 0x301,
+                                  closes7, 21, &close_count) == 0);
+    assert(close_count == 21 && closes7[13] == 0x201 && closes7[19] == 0x207 &&
+           closes7[20] == 0x301);
 
     puts("test_wave: ok");
     return 0;

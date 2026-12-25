@@ -104,6 +104,20 @@ static void test_layout(void) {
     assert(KH_TB_WAVE_TAIL0_DATA < KH_TB_WAVE_REQUESTS ||
            KH_TB_WAVE_TAIL0_DATA >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
 
+    /* Filler/guard RenameFile path buffers each need their own page too,
+       all distinct and inside the carve. */
+    const uint32_t wave_pages[] = {KH_TB_WAVE_FILLER_SRC, KH_TB_WAVE_FILLER_DST,
+                                   KH_TB_WAVE_GUARD_A, KH_TB_WAVE_GUARD_B};
+    for (uint32_t i = 0; i < sizeof(wave_pages) / sizeof(wave_pages[0]); i++) {
+        assert((wave_pages[i] & 0xfff) == 0);
+        assert(wave_pages[i] >= KH_TB_WAVE_TRIGGER_INPUT + 0x1000);
+        assert(wave_pages[i] + 0x1000 <= KH_TB_WAVE_OUTPUT);
+        assert(wave_pages[i] != KH_TB_WAVE_CANARY_PATH);
+        assert(wave_pages[i] != KH_TB_WAVE_TAIL0_DATA);
+        for (uint32_t j = i + 1; j < sizeof(wave_pages) / sizeof(wave_pages[0]); j++)
+            assert(wave_pages[i] != wave_pages[j]);
+    }
+
     /* The malloc pointer is aligned up and the usable size shrinks. */
     KhTb aligned;
     assert(kh_tb_begin(&aligned, 1, &state) == 0);
