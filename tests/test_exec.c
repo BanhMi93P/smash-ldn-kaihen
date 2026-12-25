@@ -190,6 +190,23 @@ int main(void) {
     assert(kh_exec_parse(&storage, junk_reply, sizeof(junk_reply), &result) == 0);
     assert(result.ok && result.data_len == 4);
 
+    /* READ returns exactly the requested raw memory window, without treating
+       it as an IPC status/reply pair. A short or empty window is not success. */
+    uint8_t raw_read[8] = {0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    KhOp raw_op = {0};
+    raw_op.kind = KH_OP_READ;
+    raw_op.id = 15;
+    raw_op.length = sizeof(raw_read);
+    assert(kh_exec_parse(&raw_op, raw_read, sizeof(raw_read), &result) == 0);
+    assert(result.id == 15 && result.ok && result.data == raw_read);
+    assert(result.data_len == sizeof(raw_read) && result.data[0] == 0x88 &&
+           result.data[7] == 0x11);
+    assert(kh_exec_parse(&raw_op, raw_read, sizeof(raw_read) - 1, &result) == 0);
+    assert(!result.ok && result.data_len == sizeof(raw_read) - 1);
+    raw_op.length = 0;
+    assert(kh_exec_parse(&raw_op, raw_read, sizeof(raw_read), &result) == 0);
+    assert(!result.ok);
+
     puts("test_exec: ok");
     return 0;
 }

@@ -58,6 +58,38 @@ int main(void) {
     add(rows, &n, "canary", 11, 25); /* too late */
     assert(!kh_qualify_overlap(rows, n).qualified);
 
+    /* Session cleanup keeps the original dedicated clones even when the
+       commit/canary roles use copied mounted-filesystem sessions instead. */
+    uint32_t dedicated[13] = {
+        0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107,
+        0x108, 0x109, 0x10a, 0x10b, 0x10c, 0x10d
+    };
+    uint32_t copied[2] = {0x201, 0x202};
+    uint32_t expected[16] = {
+        0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107,
+        0x108, 0x109, 0x10a, 0x10b, 0x10c, 0x10d, 0x201, 0x202, 0x301
+    };
+    uint32_t closes[16], close_count = 0;
+    assert(kh_wave_session_closes(dedicated, 13, copied, 0x301,
+                                  closes, 16, &close_count) == 0);
+    assert(close_count == 16 && memcmp(closes, expected, sizeof(expected)) == 0);
+    for (uint32_t i = 0; i < close_count; i++) assert(closes[i] != 0x777);
+
+    /* Accidental aliases close once, while zero handles and insufficient
+       output capacity fail instead of producing a partial cleanup plan. */
+    uint32_t aliased[3] = {1, 2, 3};
+    copied[0] = 3; copied[1] = 4;
+    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+                                  closes, 16, &close_count) == 0);
+    assert(close_count == 4 && closes[0] == 1 && closes[1] == 2 &&
+           closes[2] == 3 && closes[3] == 4);
+    copied[0] = 0;
+    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+                                  closes, 16, &close_count) == -1);
+    copied[0] = 3;
+    assert(kh_wave_session_closes(aliased, 3, copied, 4,
+                                  closes, 3, &close_count) == -1);
+
     puts("test_wave: ok");
     return 0;
 }

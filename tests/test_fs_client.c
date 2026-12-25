@@ -10,6 +10,14 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 
+static void put32(u8 *p, u32 v) {
+    p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
+}
+
+static void put64(u8 *p, u64 v) {
+    for (int i = 0; i < 8; i++) p[i] = (u8)(v >> (8 * i));
+}
+
 int main(void) {
     /* Path validation mirrors upstream: absolute, no embedded terminator, < 0x301. */
     assert(kh_fs_check_path("/") == 0);
@@ -79,6 +87,114 @@ int main(void) {
     assert(kh_fs_storage_packet(storage, 4, 0, 0, 0) == 0);
     assert(memcmp(storage, storage_expected, 256) == 0);
     assert(kh_fs_storage_packet(storage, 2, 0, 0, 0) == -1);
+
+    /* Mounted-filesystem discovery: a one-node save mount is accepted and
+       terminates at the list head, with every pointer derived from bytes. */
+    u8 head[16] = {0}, node[0x80] = {0};
+    put64(head + 8, 0x6008);
+    KhFsMountWalk walk;
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head)) == 0);
+    assert(!walk.done && walk.next == 0x6008 && walk.count == 0);
+    put64(node + 8, 0x5000);
+    put64(node + 16, 0x5000);
+    memcpy(node + 24, "save", 5);
+    put64(node + 40, 0x7000);
+    KhFsMountAccessor accessor;
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == 0);
+    assert(strcmp(accessor.name, "save") == 0 && accessor.accessor == 0x6000);
+    assert(accessor.implementation == 0x7000 && walk.done && walk.count == 1);
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == 1);
+
+    /* An empty list is valid, but malformed head pointers and unterminated
+       names are rejected before they can drive another console read. */
+    put64(head + 8, 0x5000);
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head)) == 0);
+    assert(walk.done && kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == 1);
+    put64(head + 8, 0);
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head)) == -1);
+    put64(head + 8, 0x6008);
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head) - 1) == -1);
+    memset(node + 24, 'x', 16);
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head)) == 0);
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == -1);
+
+    /* A next pointer that returns to an earlier node is a hard cycle error,
+       not an unbounded sequence of reads. */
+    memset(node, 0, sizeof(node));
+    memcpy(node + 24, "rom", 4);
+    put64(node + 16, 0x6018);
+    put64(node + 40, 0x7000);
+    assert(kh_fs_mount_walk_start(&walk, 0x5000, head, sizeof(head)) == 0);
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == 0);
+    put64(node + 16, 0x6008);
+    memcpy(node + 24, "save", 5);
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == 0);
+    assert(kh_fs_mount_walk_next(&walk, node, sizeof(node), &accessor) == -1);
+
+    /* Address generation enforces the same 32-node bound before the bridge
+       can emit another read; completion is reported separately. */
+    memset(&walk, 0, sizeof(walk));
+    walk.head = 0x5000;
+    walk.next = 0x6008;
+    walk.count = 31;
+    u64 read_address = 0;
+    assert(kh_fs_mount_walk_address(&walk, &read_address) == 0 && read_address == 0x6000);
+    walk.count = 32;
+    assert(kh_fs_mount_walk_address(&walk, &read_address) == -1);
+    walk.count = 31;
+    walk.done = 1;
+    assert(kh_fs_mount_walk_address(&walk, &read_address) == 1);
+
+    /* Implementation, service and manager layouts are validated before a
+       borrowed domain session or object id is accepted. */
+    u64 service = 0;
+    memset(node, 0, sizeof(node));
+    put64(node + 16, 0x8000);
+    assert(kh_fs_mount_implementation(node, 24, &service) == 0 && service == 0x8000);
+    assert(kh_fs_mount_implementation(node, 23, &service) == -1);
+    put64(node + 16, 0);
+    assert(kh_fs_mount_implementation(node, 24, &service) == -1);
+
+    KhFsMountService mounted;
+    memset(node, 0, sizeof(node));
+    put64(node, 0x9000);
+    put64(node + 16, 0xa000);
+    put32(node + 24, 0x8c);
+    assert(kh_fs_mount_service(node, 32, &mounted) == 0);
+    assert(mounted.vtable == 0x9000 && mounted.manager == 0xa000 && mounted.object_id == 0x8c);
+    KhFsMountService root = {0x9100, 0xa000, 0x90};
+    assert(kh_fs_mount_domain_match(&root, &mounted, 0x9100, 0xa000) == 1);
+    assert(kh_fs_mount_domain_match(&root, &mounted, 0x9200, 0xa000) == 0);
+    root.manager = 0xb000;
+    assert(kh_fs_mount_domain_match(&root, &mounted, 0x9100, 0xa000) == 0);
+    root.manager = 0xa000;
+    root.object_id = mounted.object_id;
+    assert(kh_fs_mount_domain_match(&root, &mounted, 0x9100, 0xa000) == 0);
+    put32(node + 24, 0);
+    assert(kh_fs_mount_service(node, 32, &mounted) == -1);
+    put32(node + 24, 0x8c);
+    put64(node + 16, 0);
+    assert(kh_fs_mount_service(node, 32, &mounted) == -1);
+
+    u64 slots = 0;
+    memset(node, 0, sizeof(node));
+    put32(node + 8, 0x800);
+    put64(node + 16, 0xb000);
+    put32(node + 0x5c, 2);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == 0 && slots == 0xb000);
+    put32(node + 0x5c, 1);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == -1);
+    put32(node + 0x5c, 0x800);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == 0);
+    put32(node + 0x5c, 0x801);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == -1);
+    put32(node + 0x5c, 2);
+    put32(node + 8, 0x400);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == -1);
+    put32(node + 8, 0x800);
+    put64(node + 16, 0);
+    assert(kh_fs_mount_manager(node, 0x80, &slots) == -1);
+    assert(kh_fs_mount_manager(node, 0x5f, &slots) == -1);
 
     puts("test_fs_client: ok");
     return 0;
