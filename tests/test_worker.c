@@ -442,6 +442,22 @@ int main(void) {
     test_mini_pin_plans();
     test_commit_delay_override();
     {
+        KhWorkerContext c5;
+        kh_worker_context(&c5, 0x1000000ULL, 0x2000000ULL);
+        c5.park_fillers = 1;
+        KhPlan fp;
+        assert(kh_worker_plan(&c5, KH_ROLE_FILLER0, &fp) == 0 && fp.count == 2);
+        int sends = 0;
+        for (uint32_t si = 0; si < fp.count; si++)
+            if (fp.steps[si].kind == KH_STEP_SEND) sends++;
+        assert(sends == 0);
+        assert(kh_worker_plan(&c5, KH_ROLE_GUARD0, &fp) == 0);
+        sends = 0;
+        for (uint32_t si = 0; si < fp.count; si++)
+            if (fp.steps[si].kind == KH_STEP_SEND) sends++;
+        assert(sends == 1);
+    }
+    {
         KhWorkerContext c3;
         kh_worker_context(&c3, 0x1000000ULL, 0x2000000ULL);
         c3.skip_hole_done_wait = 1;
