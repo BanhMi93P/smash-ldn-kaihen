@@ -441,6 +441,28 @@ int main(void) {
     test_results();
     test_mini_pin_plans();
     test_commit_delay_override();
+    {
+        KhWorkerContext c3;
+        kh_worker_context(&c3, 0x1000000ULL, 0x2000000ULL);
+        c3.skip_hole_done_wait = 1;
+        c3.trigger_extra_delay_ns = 250000ULL;
+        KhPlan tp;
+        assert(kh_worker_plan(&c3, KH_ROLE_TRIGGER, &tp) == 0);
+        int has_hole_wait = 0;
+        for (uint32_t s = 0; s < tp.count; s++)
+            if (tp.steps[s].kind == KH_STEP_WAIT && tp.steps[s].args[0] == c3.gates[KH_GATE_HOLE_DONE])
+                has_hole_wait++;
+        assert(has_hole_wait == 0);
+        /* Default (skip=0) still includes holeDone wait. */
+        KhWorkerContext c4;
+        kh_worker_context(&c4, 0x1000000ULL, 0x2000000ULL);
+        assert(kh_worker_plan(&c4, KH_ROLE_TRIGGER, &tp) == 0);
+        has_hole_wait = 0;
+        for (uint32_t s = 0; s < tp.count; s++)
+            if (tp.steps[s].kind == KH_STEP_WAIT && tp.steps[s].args[0] == c4.gates[KH_GATE_HOLE_DONE])
+                has_hole_wait++;
+        assert(has_hole_wait == 1);
+    }
     puts("test_worker: ok");
     return 0;
 }
