@@ -192,6 +192,16 @@ int main(void) {
     assert(plan.pin_cached == 1 && close_pin == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
 
+    /* Bottleneck hole-size closed-loop controller. */
+    assert(kh_wave_adjust_hole_size(0x10000, 0, 1, 0) == 0x14000); /* too early: +25% */
+    assert(kh_wave_adjust_hole_size(0x10000, 0, 0, 1) == 0x14000); /* spacing too: +25% */
+    assert(kh_wave_adjust_hole_size(0x10000, 1, 0, 0) == 0xC000);  /* commit beat hole: -25% */
+    assert(kh_wave_adjust_hole_size(0x10000, 1, 1, 0) == 0x14000); /* early flag priority */
+    assert(kh_wave_adjust_hole_size(0x10000, 0, 0, 0) == 0x10000); /* non-abort: unchanged */
+    assert(kh_wave_adjust_hole_size(0x10000, 1, 0, 0) >= KH_WAVE_HOLE_MIN);
+    assert(kh_wave_adjust_hole_size(KH_WAVE_HOLE_MIN, 1, 0, 0) == KH_WAVE_HOLE_MIN);
+    assert(kh_wave_adjust_hole_size(KH_WAVE_HOLE_MAX, 0, 1, 0) == KH_WAVE_HOLE_MAX);
+
     puts("test_wave: ok");
     return 0;
 }
