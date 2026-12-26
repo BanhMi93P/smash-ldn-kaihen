@@ -11,7 +11,6 @@ int main(void) {
     assert(c.dup == 1);
     assert(c.read_size == 0x1000);
     assert(c.threads == 1);
-
     const char text[] =
         "# transport knobs\n"
         "bulk_size=0x8000\n"
@@ -44,6 +43,12 @@ int main(void) {
 
     uint32_t value = 0;
     assert(kh_config_get_u32(&c, "pace", &value) == 0 && value == 1);
+    kh_config_defaults(&c);
+    assert(kh_config_get_u32(&c, "profile", &value) == 0 && value == 0); /* default abort */
+    assert(kh_config_parse(&c, "profile=2\n", 10) == 0);
+    assert(kh_config_get_u32(&c, "profile", &value) == 0 && value == 2);
+    assert(kh_config_parse(&c, "profile=3\n", 10) == 0);
+    assert(kh_config_get_u32(&c, "profile", &value) == 0 && value == 0); /* out of range */
     assert(kh_config_get_u32(&c, "missing", &value) != 0);
 
     puts("test_config: ok");
