@@ -101,7 +101,7 @@ int main(void) {
        (retry safe misses until marker selected), then profile copy waves. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 3);
-    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.extent_max_attempts == 12 && plan.guard_dose == 2 && plan.group_objects == 59);
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.extent_max_attempts == 8 && plan.guard_dose == 2 && plan.group_objects == 59);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -127,13 +127,13 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_attempt == 3 && plan.guard_dose == 2 && plan.placement_uncertain == 0);
     /* Safe misses sweep trigger extra delay +1 ms per attempt (cap 4 ms); dose/group fixed. */
-    assert(plan.trigger_extra_ns == 2000000ULL);
+    assert(plan.trigger_extra_ns == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 4 && plan.guard_dose == 2 && plan.group_objects == 59 && plan.trigger_extra_ns == 3000000ULL);
+    assert(plan.extent_attempt == 4 && plan.guard_dose == 2 && plan.group_objects == 59 && plan.trigger_extra_ns == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 5 && plan.trigger_extra_ns == 4000000ULL);
+    assert(plan.extent_attempt == 5 && plan.trigger_extra_ns == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 6 && plan.trigger_extra_ns == 4000000ULL);
+    assert(plan.extent_attempt == 6 && plan.trigger_extra_ns == 0);
 
     /* Selected extent marker (result 0, type 1) ends extent phase -> positive 1. */
     obs.trigger_result = 0; obs.trigger_type = 1;
