@@ -371,6 +371,18 @@ static void test_results(void) {
     assert(!kh_worker_exit_match(values, 3, 2));
 }
 
+static void test_commit_delay_override(void) {
+    KhWorkerContext c2;
+    kh_worker_context(&c2, 0x1000000ULL, 0x2000000ULL);
+    assert(c2.commit_delay_ns == 0);
+    c2.commit_delay_ns = 4000000ULL;
+    KhPlan cp0, cp1;
+    assert(kh_worker_plan(&c2, KH_ROLE_COMMIT, &cp0) == 0);
+    assert(kh_worker_plan(&c2, KH_ROLE_CANARY, &cp1) == 0);
+    assert(cp0.steps[1].kind == KH_STEP_SLEEP && cp0.steps[1].args[0] == 4000000ULL);
+    assert(cp1.steps[1].kind == KH_STEP_SLEEP && cp1.steps[1].args[0] == 1700000ULL);
+}
+
 static void test_mini_pin_plans(void) {
     KhWorkerContext ctx;
     kh_worker_context(&ctx, 0x1000000ULL, 0x2000000ULL);
@@ -428,6 +440,7 @@ int main(void) {
     test_frame_build();
     test_results();
     test_mini_pin_plans();
+    test_commit_delay_override();
     puts("test_worker: ok");
     return 0;
 }
