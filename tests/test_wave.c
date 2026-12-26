@@ -105,7 +105,7 @@ int main(void) {
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
     obs.canary_result = 0; obs.canary_type = 1;
-    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
+    obs.trigger_result = 0x2eea02; obs.native_completed = 0;
     obs.commit_result = 0; obs.hole_result = 0; obs.clear_result = 0; obs.pre_result = 0;
     obs.pin_overlapped = 1;
     int close_pin = -1;
@@ -156,7 +156,7 @@ int main(void) {
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x779;
     obs.canary_result = 0; obs.canary_type = 1;
-    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
+    obs.trigger_result = 0; obs.native_completed = 0;
     obs.commit_result = 0; obs.hole_result = 0; obs.clear_result = 0; obs.pre_result = 0;
     obs.pin_overlapped = 0;
     close_pin = -1;
@@ -171,12 +171,16 @@ int main(void) {
 
     /* Pin wave that breaks control or fails to open cleanly never retries. */
     kh_wave_plan_init(&plan, 2, 5, 3);
-    obs.pin_overlapped = 0; obs.native_completed = 0; obs.trigger_result = 0x2eec02;
+    obs.pin_overlapped = 0; obs.native_completed = 0; obs.trigger_result = 0;
+    obs.canary_result = 0x202; /* canary changed on pin wave: stop, retain handles */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
+    assert(plan.placement_uncertain == 1);
     kh_wave_plan_init(&plan, 2, 5, 3);
-    obs.native_completed = 1; obs.trigger_result = 0x2eea02; obs.pin_result = 0x202;
+    obs.canary_result = 0; obs.canary_type = 1;
+    obs.native_completed = 0; obs.trigger_result = 0; obs.pin_result = 0x202;
     obs.pin_moves = 0; obs.pin_handle = 0;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
+    assert(plan.placement_uncertain == 0);
 
     /* Profile 0 runs one cached-pin abort-control wave after pin then stops. */
     kh_wave_plan_init(&plan, 0, 3, 3);

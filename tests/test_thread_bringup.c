@@ -720,6 +720,29 @@ static void test_wave(void) {
     /* Non-wave sessions cannot restart as waves. */
     assert(kh_tb_begin(&tb, 1, &state) == 0);
     assert(kh_tb_restart_wave(&tb, 0x41, clients2) == -1);
+
+    /* Mini pin wave: hole does not run, so hole_finished=0 is accepted while
+       completed_flag must still be 1, and plans come from mini pin plan. */
+    assert(kh_tb_begin_wave(&tb, &state, 0x40, clients) == 0);
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1, 7) == 0);
+    assert(kh_tb_events_ready(&tb, 1) == 0);
+    tb.wave_mini_pin = 1;
+    KhPlan mp;
+    assert(kh_tb_plan(&tb, 1, TEST_SDK, &mp) == 0 && mp.count == 2);
+    assert(kh_tb_plan(&tb, 6, TEST_SDK, &mp) == 0 && mp.count > 4);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(kh_tb_frame(&tb, i, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_created(&tb, 0, TEST_THREAD + i * 8, KH_FRAME_SENTINEL) == 0);
+    assert(kh_tb_signaled(&tb, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) assert(kh_tb_polled(&tb, 1, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++)
+        assert(kh_tb_joined(&tb, 0, 0, values, tb.expected[i]) == 0);
+    assert(kh_tb_verified(&tb, 1, 0) == 0);
+    assert(tb.phase == KH_TB_PHASE_READBACK);
 }
 
 int main(void) {

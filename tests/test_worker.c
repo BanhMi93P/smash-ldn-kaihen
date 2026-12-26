@@ -371,12 +371,63 @@ static void test_results(void) {
     assert(!kh_worker_exit_match(values, 3, 2));
 }
 
+static void test_mini_pin_plans(void) {
+    KhWorkerContext ctx;
+    kh_worker_context(&ctx, 0x1000000ULL, 0x2000000ULL);
+    for (uint32_t i = 0; i < KH_WORKER_COUNT; i++) {
+        ctx.clients[i] = 0x800 + i;
+    }
+    ctx.clients[KH_ROLE_RELEASE] = 0x5555;
+    for (uint32_t role = 0; role < KH_WORKER_COUNT; role++) {
+        KhPlan p;
+        assert(kh_worker_mini_pin_plan(&ctx, role, &p) == 0);
+        assert(p.count > 0 && p.count <= KH_WORKER_MAX_STEPS);
+        assert(p.steps[0].kind == KH_STEP_WAIT &&
+               p.steps[0].args[0] == ctx.gates[KH_GATE_MASTER]);
+        int has_send = 0, sets_completed = 0, sets_hole_finished = 0;
+        for (uint32_t s = 0; s < p.count; s++) {
+            const KhStep *st = &p.steps[s];
+            if (st->kind == KH_STEP_SEND) has_send++;
+            if (st->kind == KH_STEP_SET_BYTE && st->args[0] == ctx.completed_flag)
+                sets_completed++;
+            if (st->kind == KH_STEP_SET_BYTE && st->args[0] == ctx.hole_finished)
+                sets_hole_finished++;
+        }
+        assert(!sets_hole_finished);
+        if (role == KH_ROLE_COMMIT) {
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 0);
+            assert(has_send == 1 && sets_completed == 1);
+            for (uint32_t s = 0; s < p.count; s++)
+                if (p.steps[s].kind == KH_STEP_SEND) {
+                    assert(p.steps[s].args[0] == ctx.clients[KH_ROLE_COMMIT]);
+                    assert(p.steps[s].args[1] == ctx.requests[KH_ROLE_COMMIT]);
+                }
+        } else if (role == KH_ROLE_CANARY) {
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1000000);
+            assert(has_send == 1 && sets_completed == 0);
+        } else if (role == KH_ROLE_RELEASE) {
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1700000);
+            /* pin, clearReport, preRelease on ctx->root, then main release send */
+            assert(has_send == 4 && sets_completed == 0);
+            for (uint32_t s = 0; s < p.count; s++)
+                if (p.steps[s].kind == KH_STEP_SEND && p.steps[s].args[1] == ctx.requests[role])
+                    assert(p.steps[s].args[0] == 0x5555);
+        } else {
+            /* Inactive roles park on master and only write their own scratch byte. */
+            assert(has_send == 0 && sets_completed == 0 && p.count == 2);
+            assert(p.steps[1].kind == KH_STEP_SET_BYTE &&
+                   p.steps[1].args[0] > ctx.completed_flag + 0x20);
+        }
+    }
+}
+
 int main(void) {
     test_context();
     test_plans();
     test_frame();
     test_frame_build();
     test_results();
+    test_mini_pin_plans();
     puts("test_worker: ok");
     return 0;
 }
