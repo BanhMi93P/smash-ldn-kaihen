@@ -97,10 +97,11 @@ int main(void) {
     assert(close_count == 21 && closes7[13] == 0x201 && closes7[19] == 0x207 &&
            closes7[20] == 0x301);
 
-    /* Campaign planner: pin qualification waves (abort-control) then profile
-       copy waves with cached pin, failing closed on uncertain placement. */
+    /* Campaign planner: pin qualification, extent-present qualification
+       (retry safe misses until marker selected), then profile copy waves. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 3);
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.extent_max_attempts == 8);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -109,16 +110,30 @@ int main(void) {
     obs.commit_result = 0; obs.hole_result = 0; obs.clear_result = 0; obs.pre_result = 0;
     obs.pin_overlapped = 1;
     int close_pin = -1;
-    /* Qualified pin -> schedule first profile copy wave, keep pin open. */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.pin_cached == 1 && plan.copy_attempt == 1 && close_pin == 0);
+    assert(plan.pin_cached == 1 && plan.extent_attempt == 1 && plan.copy_attempt == 0 && close_pin == 0);
 
-    /* Clean native self-abort on profile copy waves retries up to limit. */
+    /* Aborted extent wave retries extent (attempt 2). */
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.canary_result = 0; obs.canary_type = 1;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     obs.commit_result = 0; obs.hole_result = 0; obs.clear_result = 0; obs.pre_result = 0;
     close_pin = -1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_attempt == 2 && plan.placement_uncertain == 0);
+
+    /* Non-aborted extent miss (0x202 PathNotFound) retries extent safely. */
+    obs.native_completed = 0; obs.trigger_result = 0x202; obs.trigger_type = 0;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_attempt == 3 && plan.placement_uncertain == 0);
+
+    /* Selected extent marker (result 0, type 1) ends extent phase -> positive 1. */
+    obs.trigger_result = 0; obs.trigger_type = 1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
+
+    /* Clean native self-abort on positive waves retries up to limit. */
+    obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.copy_attempt == 2 && close_pin == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
@@ -126,26 +141,33 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(close_pin == 0);
 
-    /* Non-abort copy wave stops immediately (never fire again after landing). */
+    /* Non-abort positive wave stops immediately with uncertain placement. */
     kh_wave_plan_init(&plan, 2, 3, 3);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x778; obs.pin_overlapped = 1;
     obs.canary_result = 0; obs.canary_type = 1;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    obs.native_completed = 0; obs.trigger_result = 0x2eec02;
+    obs.native_completed = 0; obs.trigger_result = 0; obs.trigger_type = 1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_phase == 0 && plan.copy_attempt == 1);
+    obs.trigger_result = 0x2eec02; obs.trigger_type = 0;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(close_pin == 0 && plan.placement_uncertain == 1);
 
-    /* Canary change or ordinary failure stops immediately. */
+    /* Canary change during extent or ordinary failure stops uncertain. */
     kh_wave_plan_init(&plan, 2, 3, 3);
-    obs.native_completed = 1; obs.trigger_result = 0x2eea02;
+    memset(&obs, 0, sizeof(obs));
+    obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x779; obs.pin_overlapped = 1;
+    obs.canary_result = 0; obs.canary_type = 1;
+    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.canary_result = 0x2eea02;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(plan.placement_uncertain == 1);
     kh_wave_plan_init(&plan, 2, 3, 3);
-    obs.canary_result = 0;
+    obs.canary_result = 0; obs.canary_type = 1; obs.hole_result = 0;
+    obs.native_completed = 1; obs.trigger_result = 0x2eea02;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.hole_result = 0x202;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
@@ -164,7 +186,6 @@ int main(void) {
     assert(close_pin == 1 && plan.pin_attempt == 2 && plan.pin_cached == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PIN_RETRY);
     assert(close_pin == 1 && plan.pin_attempt == 3 && plan.pin_cached == 0);
-    /* Last miss stops with close_pin = 0 so final cleanup closes the open pin once. */
     close_pin = -1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(close_pin == 0 && plan.placement_uncertain == 0);
@@ -172,7 +193,7 @@ int main(void) {
     /* Pin wave that breaks control or fails to open cleanly never retries. */
     kh_wave_plan_init(&plan, 2, 5, 3);
     obs.pin_overlapped = 0; obs.native_completed = 0; obs.trigger_result = 0;
-    obs.canary_result = 0x202; /* canary changed on pin wave: stop, retain handles */
+    obs.canary_result = 0x202;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(plan.placement_uncertain == 1);
     kh_wave_plan_init(&plan, 2, 5, 3);
@@ -182,8 +203,9 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
     assert(plan.placement_uncertain == 0);
 
-    /* Profile 0 runs one cached-pin abort-control wave after pin then stops. */
+    /* Profile 0: no extent phase, one abort-control wave then stop. */
     kh_wave_plan_init(&plan, 0, 3, 3);
+    assert(plan.extent_phase == 0);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x77a; obs.pin_overlapped = 1;
     obs.canary_result = 0; obs.canary_type = 1;
