@@ -101,7 +101,7 @@ int main(void) {
        (retry safe misses until marker selected), then profile copy waves. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 3);
-    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.extent_max_attempts == 8);
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.extent_max_attempts == 12 && plan.guard_dose == 2);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -120,12 +120,17 @@ int main(void) {
     obs.commit_result = 0; obs.hole_result = 0; obs.clear_result = 0; obs.pre_result = 0;
     close_pin = -1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 2 && plan.placement_uncertain == 0);
+    assert(plan.extent_attempt == 2 && plan.guard_dose == 2 && plan.placement_uncertain == 0);
 
     /* Non-aborted extent miss (0x202 PathNotFound) retries extent safely. */
     obs.native_completed = 0; obs.trigger_result = 0x202; obs.trigger_type = 0;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 3 && plan.placement_uncertain == 0);
+    assert(plan.extent_attempt == 3 && plan.guard_dose == 2 && plan.placement_uncertain == 0);
+    /* Two more safe misses escalate dose 2 -> 3 (attempt 4) then hold. */
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_attempt == 4 && plan.guard_dose == 3);
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_attempt == 5 && plan.guard_dose == 3);
 
     /* Selected extent marker (result 0, type 1) ends extent phase -> positive 1. */
     obs.trigger_result = 0; obs.trigger_type = 1;
