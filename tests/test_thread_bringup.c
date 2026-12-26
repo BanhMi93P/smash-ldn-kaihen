@@ -95,6 +95,10 @@ static void test_layout(void) {
     assert(KH_TB_WAVE_CANARY_PATH < KH_TB_WAVE_REQUESTS ||
            KH_TB_WAVE_CANARY_PATH >= KH_TB_WAVE_REQUESTS + KH_TB_MAX * 0x1000);
 
+    /* Large hole receive buffer lives past the wave layout region. */
+    assert((KH_TB_WAVE_HOLE_OUTPUT & 0xfff) == 0);
+    assert(KH_TB_WAVE_HOLE_OUTPUT >= KH_TB_WAVE_OUTPUT + 0x1000);
+
     /* Tail extent pieces: own pages, distinct from canary/filler/guard. */
     const uint32_t tail_pages[] = {KH_TB_WAVE_TAIL_IN0, KH_TB_WAVE_TAIL_IN1,
                                    KH_TB_WAVE_TAIL_IN2, KH_TB_WAVE_TAIL_IN3};
