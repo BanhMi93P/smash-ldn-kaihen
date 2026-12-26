@@ -39,8 +39,8 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET := smash-ldn-exploit
 APP_TITLE := Smash LDN Exploit
-APP_AUTHOR := Malev
-APP_VERSION := m2f.54
+APP_AUTHOR := Malev, DemoxDev
+APP_VERSION := m2f.55
 ICON := icon.jpg
 BUILD		:=	build
 SOURCES		:=	../exploit ../pia ../exploit/kaihen
