@@ -694,6 +694,32 @@ static void test_wave(void) {
         assert(kh_tb_readback_done(&tb, 1) == 0);
     }
     assert(kh_tb_done(&tb));
+
+    /* Multi-wave restart reuses the carve and verified code shift, resets
+       join/event progress and takes fresh role handles, without re-running
+       ALLOC/CODE. */
+    uint64_t alloc_base = tb.allocation_base, alloc_bytes = tb.allocation_bytes;
+    int64_t delta = tb.delta;
+    uint32_t clients2[KH_TB_MAX];
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) clients2[i] = 0x900 + i;
+    assert(kh_tb_restart_wave(&tb, 0x41, clients2) == 0);
+    assert(tb.phase == KH_TB_PHASE_EVENTS && tb.current == 0 && tb.joined == 0 &&
+           tb.polls == 0 && tb.elapsed_ms == 0 && tb.failure == KH_TB_FAIL_NONE);
+    assert(tb.wave == 1 && tb.count == KH_TB_MAX && tb.wave_root == 0x41);
+    assert(tb.allocation_base == alloc_base && tb.allocation_bytes == alloc_bytes &&
+           tb.delta == delta);
+    assert(memcmp(tb.wave_clients, clients2, sizeof(clients2)) == 0);
+    assert(kh_tb_events_ready(&tb, 1) == 0);
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) {
+        assert(kh_tb_frame(&tb, i, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    /* Restart is refused mid-wave without corrupting phase. */
+    assert(kh_tb_restart_wave(&tb, 0x41, clients2) == -1);
+    assert(tb.phase == KH_TB_PHASE_CREATE);
+    /* Non-wave sessions cannot restart as waves. */
+    assert(kh_tb_begin(&tb, 1, &state) == 0);
+    assert(kh_tb_restart_wave(&tb, 0x41, clients2) == -1);
 }
 
 int main(void) {

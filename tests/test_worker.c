@@ -77,7 +77,7 @@ static void test_plans(void) {
     assert(commit->steps[5].kind == KH_STEP_SET_BYTE);
     assert(commit->steps[5].args[0] == ctx.completed_flag);
 
-    /* hole: 300 us delay, then holeFinished and holeDone. */
+    /* hole: 300 us delay (ns2jb probe-reserved-gap.cjs), then holeDone. */
     const KhPlan *hole = &plans[KH_ROLE_HOLE];
     assert(hole->count == 7);
     assert(hole->steps[1].args[0] == 300000);
