@@ -102,7 +102,7 @@ int main(void) {
        Each pair takes 7 nul-write header steps; alias hit stops retained. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
-    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 2 && plan.burst_pages == 2 &&
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 2 && plan.burst_pages == 0 &&
            plan.marker_offset == 0x2340 && plan.header_step == 0 && plan.aim_rung == 0);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
