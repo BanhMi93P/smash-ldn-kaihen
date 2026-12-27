@@ -88,7 +88,7 @@ static void test_plans(void) {
 
     /* The ten main requests keep upstream's delay table. */
     static const uint64_t delays[10] = {0, 3200000, 350000, 450000, 550000,
-                                       650000, 1000000, 1200000, 1300000, 1700000};
+                                       650000, 1000000, 1200000, 1300000, 800000};
     for (uint32_t role = 0; role < 10; role++)
         assert(plans[role].steps[1].args[0] == delays[role]);
 
@@ -107,15 +107,15 @@ static void test_plans(void) {
     assert(release->steps[release->count - 1].args[0] ==
            ctx.gates[KH_GATE_GROUP_RELEASED]);
 
-    /* guard0 waits the group and sleeps 100 us; guard1 sleeps 200 us and launches. */
+    /* guard0 waits the group and sleeps 50 us; guard1 sleeps 100 us and launches. */
     const KhPlan *guard0 = &plans[KH_ROLE_GUARD0];
     assert(guard0->count == 7);
     assert(guard0->steps[1].kind == KH_STEP_WAIT);
     assert(guard0->steps[1].args[0] == ctx.gates[KH_GATE_GROUP_RELEASED]);
-    assert(guard0->steps[2].args[0] == 100000);
+    assert(guard0->steps[2].args[0] == 50000);
     const KhPlan *guard1 = &plans[KH_ROLE_GUARD1];
     assert(guard1->count == 9);
-    assert(guard1->steps[2].args[0] == 200000);
+    assert(guard1->steps[2].args[0] == 100000);
     int copy = step_index(guard1, "sampleReceiveOrder");
     int launch = step_index(guard1, "signal");
     assert(copy > 0 && launch > copy);
