@@ -137,7 +137,7 @@ int main(void) {
     obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
-    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 2 && plan.aim_rung == 0);
+    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 0 && plan.aim_rung == 0);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
@@ -158,11 +158,11 @@ int main(void) {
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
         assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
-               plan.burst_pages == 2);
+               plan.burst_pages == 0);
     }
-    /* Only one rung per fresh candidate (m2f.100): wrap stops the campaign. */
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
-    assert(plan.header_step == 0 && plan.aim_rung == 1);
+    /* Wrap to rung1 burst=1 after 7 steps. */
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.burst_pages == 1);
 
     /* Alias hit stops with found+uncertain (retain handles). */
     obs.alias_hit = 1;
@@ -182,11 +182,12 @@ int main(void) {
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1);
     obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
     KhWaveNext nx = KH_WAVE_NEXT_PROFILE_WAVE;
-    for (int step = 0; step < 7; step++) {
-        nx = kh_wave_plan_next(&plan, &obs, &close_pin);
-        if (step == 6) assert(nx == KH_WAVE_STOP);
-        else assert(nx == KH_WAVE_NEXT_PROFILE_WAVE);
-    }
+    for (int pair = 0; pair < 3; pair++)
+        for (int step = 0; step < 7; step++) {
+            nx = kh_wave_plan_next(&plan, &obs, &close_pin);
+            if (pair == 2 && step == 6) assert(nx == KH_WAVE_STOP);
+            else assert(nx == KH_WAVE_NEXT_PROFILE_WAVE);
+        }
     assert(plan.placement_uncertain == 0 && plan.alias_found == 0);
 
     /* Canary change or ordinary failure stops uncertain. */
