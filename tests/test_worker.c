@@ -80,15 +80,15 @@ static void test_plans(void) {
     /* hole: 300 us delay (ns2jb probe-reserved-gap.cjs), then holeDone. */
     const KhPlan *hole = &plans[KH_ROLE_HOLE];
     assert(hole->count == 7);
-    assert(hole->steps[1].args[0] == 184320);
+    assert(hole->steps[1].args[0] == 3200000);
     assert(hole->steps[5].kind == KH_STEP_SET_BYTE);
     assert(hole->steps[5].args[0] == ctx.hole_finished && hole->steps[5].args[1] == 1);
     assert(hole->steps[6].kind == KH_STEP_SIGNAL);
     assert(hole->steps[6].args[0] == ctx.gates[KH_GATE_HOLE_DONE]);
 
     /* The ten main requests keep upstream's delay table. */
-    static const uint64_t delays[10] = {0, 184320, 215040, 276480, 337920,
-                                       399360, 614400, 737280, 798720, 1044480};
+    static const uint64_t delays[10] = {0, 3200000, 350000, 450000, 550000,
+                                       650000, 1000000, 1200000, 1300000, 1700000};
     for (uint32_t role = 0; role < 10; role++)
         assert(plans[role].steps[1].args[0] == delays[role]);
 
@@ -112,10 +112,10 @@ static void test_plans(void) {
     assert(guard0->count == 7);
     assert(guard0->steps[1].kind == KH_STEP_WAIT);
     assert(guard0->steps[1].args[0] == ctx.gates[KH_GATE_GROUP_RELEASED]);
-    assert(guard0->steps[2].args[0] == 61440);
+    assert(guard0->steps[2].args[0] == 100000);
     const KhPlan *guard1 = &plans[KH_ROLE_GUARD1];
     assert(guard1->count == 9);
-    assert(guard1->steps[2].args[0] == 92160);
+    assert(guard1->steps[2].args[0] == 150000);
     int copy = step_index(guard1, "sampleReceiveOrder");
     int launch = step_index(guard1, "signal");
     assert(copy > 0 && launch > copy);
@@ -141,7 +141,7 @@ static void test_plans(void) {
     assert(trigger->steps[master].args[0] == ctx.gates[KH_GATE_MASTER]);
     assert(trigger->steps[1].kind == KH_STEP_TICK);
     assert(strcmp(trigger->steps[1].name, "localArmWake") == 0);
-    assert(trigger->steps[2].args[0] == 24576000);
+    assert(trigger->steps[2].args[0] == (uint64_t)KH_LOCAL_DELAY_MS * 1000000ULL);
 
     /* The three native aborts are memcpy calls with a dynamic third argument. */
     uint32_t aborts = 0;
@@ -379,8 +379,8 @@ static void test_commit_delay_override(void) {
     KhPlan cp0, cp1;
     assert(kh_worker_plan(&c2, KH_ROLE_COMMIT, &cp0) == 0);
     assert(kh_worker_plan(&c2, KH_ROLE_CANARY, &cp1) == 0);
-    assert(cp0.steps[1].kind == KH_STEP_SLEEP && cp0.steps[1].args[0] == 2457600ULL);
-    assert(cp1.steps[1].kind == KH_STEP_SLEEP && cp1.steps[1].args[0] == 614400ULL);
+    assert(cp0.steps[1].kind == KH_STEP_SLEEP && cp0.steps[1].args[0] == 4000000ULL);
+    assert(cp1.steps[1].kind == KH_STEP_SLEEP && cp1.steps[1].args[0] == 1000000ULL);
 }
 
 static void test_mini_pin_plans(void) {
@@ -415,10 +415,10 @@ static void test_mini_pin_plans(void) {
                     assert(p.steps[s].args[1] == ctx.requests[KH_ROLE_COMMIT]);
                 }
         } else if (role == KH_ROLE_CANARY) {
-            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 614400);
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1000000);
             assert(has_send == 1 && sets_completed == 0);
         } else if (role == KH_ROLE_RELEASE) {
-            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1044480);
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1700000);
             /* pin, clearReport, preRelease on ctx->root, then main release send */
             assert(has_send == 4 && sets_completed == 0);
             for (uint32_t s = 0; s < p.count; s++)

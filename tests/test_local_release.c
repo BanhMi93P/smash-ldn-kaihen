@@ -59,7 +59,7 @@ static void test_trigger_prefix(void) {
     assert(plan.steps[1].kind == KH_STEP_TICK && plan.steps[1].function == 0x3);
     assert(strcmp(plan.steps[1].name, "localArmWake") == 0);
     assert(plan.steps[2].kind == KH_STEP_SLEEP && plan.steps[2].function == 0x2);
-    assert(plan.steps[2].args[0] == 24576000);
+    assert(plan.steps[2].args[0] == (uint64_t)KH_LOCAL_DELAY_MS * 1000000ULL);
     assert(plan.steps[3].kind == KH_STEP_TICK);
     assert(strcmp(plan.steps[3].name, "localSignalStart") == 0);
     assert(plan.steps[4].kind == KH_STEP_SIGNAL && plan.steps[4].function == 0x4);
