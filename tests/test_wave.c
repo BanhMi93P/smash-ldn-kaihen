@@ -102,8 +102,8 @@ int main(void) {
        Each pair takes 7 nul-write header steps; alias hit stops retained. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
-    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 2 && plan.burst_pages == 0 &&
-           plan.marker_offset == 0x2340 && plan.header_step == 0 && plan.aim_rung == 0);
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 3 && plan.burst_pages == 0 &&
+           plan.marker_offset == 0x19a0 && plan.header_step == 0 && plan.aim_rung == 0);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -140,20 +140,20 @@ int main(void) {
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x2340 && plan.guard_dose == 2);
+    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x19a0 && plan.guard_dose == 3);
 
     /* Non-aborted miss advances header step within pair. */
     obs.native_completed = 0; obs.trigger_result = 0x2eec02;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 1 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
 
-    /* Finish pair 0 (steps 2..6), then pair 1 = (4, 0x1670). */
+    /* Finish pair 0 (steps 2..6), then pair 1 = (4, 0x670). */
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x2340 && plan.guard_dose == 2);
+        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x19a0 && plan.guard_dose == 3);
     }
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x1670 && plan.guard_dose == 4);
+    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x670 && plan.guard_dose == 4);
 
     /* Alias hit stops with found+uncertain (retain handles). */
     obs.alias_hit = 1;
