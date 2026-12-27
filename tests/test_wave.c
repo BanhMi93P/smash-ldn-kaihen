@@ -97,9 +97,10 @@ int main(void) {
     assert(close_count == 21 && closes7[13] == 0x201 && closes7[19] == 0x207 &&
            closes7[20] == 0x301);
 
-    /* Campaign planner: matched (dose, aim) pairs from bedropFS predictMarkerOffset:
-       run3: (2,0x2340)(3,0x19a0)(4,0x1670); run2: (2,0x1340)(3,0x9a0)(4,0x670).
-       Each pair takes 7 nul-write header steps; alias hit stops retained. */
+    /* Campaign planner (m2f.96): extent phase at init, then two positive
+       rungs at fixed dose4/aim0x670 with burst hold sweep 1 -> 2 pages
+       (bedropFS ladder first three attempts at aim 0x670: hold 0/1/2).
+       Each rung takes 7 nul-write header steps; alias hit stops retained. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
     assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 3 && plan.burst_pages == 0 &&
@@ -132,28 +133,36 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_attempt == 4 && plan.placement_uncertain == 0);
 
-    /* Selected extent marker ends phase -> positive step 1. */
+    /* Selected extent marker ends phase -> rung0: dose4/0x670/hold1, step0. */
     obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
+    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1 && plan.aim_rung == 0);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x19a0 && plan.guard_dose == 3);
+    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x670 && plan.guard_dose == 4);
 
-    /* Non-aborted miss advances header step within pair. */
-    obs.native_completed = 0; obs.trigger_result = 0x2eec02;
+    /* Dead-guard window retries the same step without advancing. */
+    obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 0;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.header_step == 0 && plan.window_retries == 1 && plan.placement_uncertain == 0);
+
+    /* Non-aborted miss with live window advances header step within rung. */
+    obs.trigger_window_ok = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 1 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
 
-    /* Finish pair 0 (steps 2..6), then pair 1 = (4, 0x670). */
+    /* Finish rung0 (steps 2..6), then rung1 = dose4/0x670/hold2. */
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x19a0 && plan.guard_dose == 3);
+        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
+               plan.burst_pages == 1);
     }
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x670 && plan.guard_dose == 4);
+    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
+           plan.burst_pages == 2);
 
     /* Alias hit stops with found+uncertain (retain handles). */
     obs.alias_hit = 1;
@@ -171,7 +180,7 @@ int main(void) {
     obs.native_completed = 0; obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1);
-    obs.trigger_result = 0x2eec02; obs.trigger_type = 0;
+    obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
     KhWaveNext nx = KH_WAVE_NEXT_PROFILE_WAVE;
     for (int pair = 0; pair < 2; pair++)
         for (int step = 0; step < 7; step++) {
