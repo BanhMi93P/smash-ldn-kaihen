@@ -280,14 +280,14 @@ static void test_frame_build(void) {
     assert(kh_frame_build(TEST_BASE, TEST_MAIN, TEST_SDK, calls, count, 0, frame,
                           sizeof(frame), &proof) == 0);
     assert(proof.logical_calls == 18 && proof.native_calls == 21);
-    assert(proof.logical_result_indices[12] == 13);
-    assert(proof.logical_result_indices[13] == 15);
+    assert(proof.logical_result_indices[11] == 12);
+    assert(proof.logical_result_indices[12] == 14);
+    assert(proof.logical_result_indices[13] == 16);
     assert(proof.logical_result_indices[14] == 17);
-    assert(proof.logical_result_indices[15] == 18);
     for (uint32_t abort = 0; abort < 3; abort++) {
         uint64_t decisions[3] = {ctx.completed_decision, ctx.hole_decision,
                                  ctx.spacing_decision};
-        uint32_t load = 12 + abort * 2, target = load + 1;
+        uint32_t load = 11 + abort * 2, target = load + 1;
         uint32_t loadblk = proof.chain_offset + load * KH_FRAME_CALL_BYTES;
         uint32_t targetblk = proof.chain_offset + target * KH_FRAME_CALL_BYTES;
         assert(get64(frame, proof.slots_offset + load * 8) == TEST_SDK + KH_CODE_MEMCPY);
