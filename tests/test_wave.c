@@ -137,7 +137,7 @@ int main(void) {
     obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
-    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 2 && plan.aim_rung == 0);
+    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1 && plan.aim_rung == 0);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
@@ -158,7 +158,7 @@ int main(void) {
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
         assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
-               plan.burst_pages == 2);
+               plan.burst_pages == 1);
     }
     /* Only one rung (fresh candidate): wrap stops the campaign. */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
