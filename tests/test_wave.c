@@ -147,13 +147,13 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 1 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
 
-    /* Finish pair 0 (steps 2..6), then pair 1 = (2, 0x1340). */
+    /* Finish pair 0 (steps 2..6), then pair 1 = (4, 0x1670). */
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
         assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x2340 && plan.guard_dose == 2);
     }
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x1340 && plan.guard_dose == 2);
+    assert(plan.header_step == 0 && plan.aim_rung == 1 && plan.marker_offset == 0x1670 && plan.guard_dose == 4);
 
     /* Alias hit stops with found+uncertain (retain handles). */
     obs.alias_hit = 1;
