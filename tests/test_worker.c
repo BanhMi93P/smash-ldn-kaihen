@@ -77,7 +77,7 @@ static void test_plans(void) {
     assert(commit->steps[5].kind == KH_STEP_SET_BYTE);
     assert(commit->steps[5].args[0] == ctx.completed_flag);
 
-    /* hole: 300 us delay (ns2jb probe-reserved-gap.cjs), then holeDone. */
+    /* hole: default Smash delay 3.2 ms; positive waves override to 0.3 ms. */
     const KhPlan *hole = &plans[KH_ROLE_HOLE];
     assert(hole->count == 7);
     assert(hole->steps[1].args[0] == 3200000);
@@ -91,6 +91,11 @@ static void test_plans(void) {
                                        650000, 1000000, 1200000, 1300000, 1700000};
     for (uint32_t role = 0; role < 10; role++)
         assert(plans[role].steps[1].args[0] == delays[role]);
+    KhWorkerContext hole_ctx = context();
+    hole_ctx.hole_delay_ns = 300000ULL;
+    KhPlan hole_plan;
+    assert(kh_worker_plan(&hole_ctx, KH_ROLE_HOLE, &hole_plan) == 0);
+    assert(hole_plan.steps[1].args[0] == 300000ULL);
 
     /* release: pin, clearReport and preRelease sends, then groupReleased. */
     const KhPlan *release = &plans[KH_ROLE_RELEASE];

@@ -126,52 +126,57 @@ Configuration on SW1: `/switch/kaihen.cfg` is normally
   incomplete copy, and stop on any collateral path change/displaced readback.
 - Do not commit `_private/`, keys, dumps, `handover.md`, or credentials.
 
-## Current exploit state (m2f.100)
+## Current exploit state (m2f.106)
 
 Validated:
 - M0/M1/M2a/M2b/M2d/M2e and kaiHEN wave machinery run on hardware; 13 worker threads
-  bring up/join cleanly.
+  bring up/join (intermittent `join timeout` can still abort a run; power-cycle SW2 and
+  relaunch Smash fresh after UNSAFE).
 - **Extent selection works** with split-sample trigger: trigger samples flags
   in-window, then waits `holeDone`, then sends. Current build keeps this for extent
-  waves; selection returns `trig=0/1` (type 1) and must not be regressed.
-- **Positive copy waves**: positive waves **skip the holeDone wait** (set per-wave in
-  `main.c` launch), so the trigger fires right after `guardLaunched` while canary,
-  fillers/guards, commit and active tails are still pending. This yields `win=1`,
-  `native=0/0/0`, trigger `0x2eec02`. All 14 positive waves passed the window gate in
-  m2f.99 after this change.
+  waves; selection returns `trig=0/1` (type 1) and must not be regressed. Keep extent
+  hole timing (`role_delays[1] = 3.2 ms`) unchanged.
+- **Positive copy waves (m2f.106)**: m2f.99–m2f.105 skipped `holeDone` and fired the
+  trigger at ~2.5–3 ms, before the hole/bottleneck request (3.2 ms delay) even started;
+  all bursts 0–2 missed with `orig=1`. m2f.106 uses Civ ordering for positive waves:
+  role 1 hole delay override `0.3 ms` (before release/guards) and `skip_hole_wait=0`
+  so the trigger samples abort flags in-window then waits `holeDone` before sending.
+  Window gate now checks the 5 held roles live at trigger start (`win`); commit/active
+  tail span is logged separately as `thr`. Payload/header/7-step NUL order verified
+  byte-exact vs Civ for aim `0x670`.
+- **Aux/geometry diagnostics (m2f.104+)**: one auxiliary `cmd200` content storage is
+  opened between pin wave and candidate and held (a=1 parity shift), fresh candidate
+  burst=1 at dose4 / aim `0x670`, full 16-word cmd1009 counter logging incl. `c9`
+  (m2f.105 postbase c3=0x4000, c9=0x1f10000). After a miss, neighbor slot-0 readbacks
+  probe `plain_storage`, pin storage and aux storage; `NEIGHBOR HIT` means the header
+  landed in another content-storage class-51 array (`k>0`).
 - **Readback**: candidate slot-0 read occurs ONLY after the complete 7-step NUL-write
   header install (`prev_step == 6`, `win=1`, clean wave). Reading slot 0 at
   `0x1400000` before completion (or after a missed rung) re-points descriptor 0 at the
-  alias-control block and permanently masks a hit. Therefore **one burst rung per fresh
-  candidate** (CivSwitchFS-style restart); m2f.100 tests fresh-candidate burst=1.
+  alias-control block and masks a hit. Therefore **one burst rung per fresh candidate**.
+  Currently primes/reads slot 1 only; slots 2..9 are not primed (restore for diagnostics
+  if displaced slots are suspected).
 - **Burst pages**: 128 × cmd400 objects on one fresh fsp-srv domain session, charged
-  after candidate open and held. Raw Smash charge readings are noisy
-  (`~0xF20`/`~0xD60` for a full 128-object page); accept if all 128 replies succeeded
-  and charge ≥ `0x800`.
-- **Readback geometry**: candidate prime read at offset 0 stored at state 485; slot-0
-  read at `0x1400000`; full displaced scan slots 1..9 at `0x1400000 + slot*0x4000`.
-  Baselines prime slots 1..9 before waves (needed for extent selection heap state in the
-  current port). Readback slot-0 hit is `== candidate prime`; orig is
-  `== alias-control`.
-- **Geometry**: dose 4 guards (roles 7,8,10,11 = 8 class-42 chunks), aim `0x670`
-  (dose4 run2 via `predictMarkerOffset`), 7 MiB dirty commit, 59-object reservation group
-  (`cmd 1200`, Δc5 ~12272), aim `0x670` payload is 2 pieces (trigger + tail0; tails 1–3
-  parked), `piece count = max(2, ceil((aim+0x19)/0x800))`.
-- **Burst ladder**: burst 0 missed legitimately in m2f.99 on a fresh candidate; burst 1
-  was not validly tested (candidate poisoned by rung 0 readback). m2f.100 runs only
-  burst=1 on a fresh candidate, then stops.
+  after candidate open and held. Accept if all 128 replies succeeded and charge ≥ `0x800`.
+- **Geometry**: dose 4 guards (roles 7,8,10,11 = 8 class-42 chunks), aim `0x670`,
+  7 MiB dirty commit, 59-object reservation group, 2-piece payload (trigger + tail0;
+  tails 1–3 parked), `piece count = max(2, ceil((aim+0x19)/0x800))`.
+- m2f.104/m2f.105 fresh-candidate readbacks were `orig=1` with no displaced slots;
+  m2f.105's neighbor scan for pin/aux was not reached due to a wave-6 join timeout.
 
 Known pitfalls / lessons:
 - Unscaled worker sleeps on Switch 2 are 1.63× longer than their ns argument
   (31.25 MHz conversion vs 19.2 MHz counter); m2f.98's sleep scaling + 0.3 ms hole +
-  reduced slot priming broke extent selection, so m2f.99 reverted those. Treat timing
-  changes as A/B risk and preserve proven extent timing until separately validated.
+  reduced slot priming broke extent selection. Keep sleep scaling off; use per-phase
+  `hole_delay_ns` so only positive waves use the 0.3 ms hole delay.
+- Positive-wave trigger must not fire before holeDone: the 64 KiB hole read is the
+  bottleneck that parks guards/keeps the window; firing early bypasses the calibrated
+  heap state even when `0x2eec02` and `win=1` are logged.
 - The launch window gate `kh_wave_trigger_window_ok()` requires all 5 held roles live at
-  trigger start and commit + active tails spanning past trigger end; it retries a step up
-  to 3 times and stops `placementUncertain` if the window stays dead. `allP` in logs now
-  counts active tails only.
-- `skip_hole_wait` must be 0 for extent waves (split-sample wait) and 1 only for positive
-  waves (`!extent_phase && profile == 2`).
+  trigger start (`win`); `thr` logs whether commit + active tails span trigger end.
+  It retries a step up to 3 times and stops `placementUncertain` if the held window is
+  dead.
+- `skip_hole_wait` must be 0 for extent and positive waves (split-sample trigger).
 - Slot-number collision: wave-client states must avoid `KH_WAVE_CLIENT_DONE` (500) and
   existing state ranges; check `kh_wave_client_step`/`deliver` before adding states.
 - Counter cmd1009 peaks clear on read; single-read deltas are noisy (e.g. burst charge
@@ -179,9 +184,9 @@ Known pitfalls / lessons:
   reads; log values and use tolerant gates.
 - Keep `g_wave_plan.burst_pages` arm before the next wave's reservation group opens; the
   burst session is opened once and tracked as a plain handle; prevent leaks.
-- Long LDN runs (~2000+ jobs) can intermittently crash Smash during AAW/ROP; console
-  reboot + fresh Smash, with single-object group reservations (no batched cmd1200
-  chains — those crashed earlier).
+- Long LDN runs (~2000+ jobs) can intermittently crash Smash or `join timeout` during
+  wave bringup; power-cycle SW2 + fresh Smash. Do not continue after UNSAFE or
+  placementUncertain.
 
 ## Upstream references (local research only)
 
