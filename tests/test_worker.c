@@ -130,6 +130,22 @@ static void test_plans(void) {
     assert(ns_guard >= 0 && ns_sleep > ns_guard && ns_hole > ns_sleep &&
            ns_sample > ns_hole && ns_send > ns_sample);
 
+    /* Skipping hole aborts keeps only completedFlag sampling. */
+    KhWorkerContext ns_skip = context();
+    ns_skip.guard_dose = 2;
+    ns_skip.post_guard_sleep_ns = 400000ULL;
+    ns_skip.abort_after_hole = 1;
+    ns_skip.skip_hole_aborts = 1;
+    KhPlan ns_skip_trig;
+    assert(kh_worker_plan(&ns_skip, KH_ROLE_TRIGGER, &ns_skip_trig) == 0);
+    assert(ns_skip_trig.count == 15);
+    assert(step_index(&ns_skip_trig, "sampleEarlyHole") == -1);
+    assert(step_index(&ns_skip_trig, "sampleMinimumSpacing") == -1);
+    assert(step_index(&ns_skip_trig, "sampleCompleted") >= 0);
+    KhPlan ns_skip_plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&ns_skip, ns_skip_plans) == 0);
+    assert(step_index(&ns_skip_plans[KH_ROLE_GUARD1], "sampleReceiveOrder") == -1);
+
     /* release: pin, clearReport and preRelease sends, then groupReleased. */
     const KhPlan *release = &plans[KH_ROLE_RELEASE];
     assert(release->count == 15);
