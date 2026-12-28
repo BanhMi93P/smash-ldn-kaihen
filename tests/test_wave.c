@@ -127,8 +127,13 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 0 && plan.window_retries == 1 && plan.placement_uncertain == 0);
 
-    /* Non-aborted miss with live window advances header step within rung. */
+    /* The first accepted copy wave is disposable cold warm-up: it does not
+       advance header_step. The next accepted wave advances to step 1. */
     obs.trigger_window_ok = 1;
+    assert(plan.positive_warmup_pending == 1);
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.header_step == 0 && plan.copy_attempt == 1 && plan.positive_warmup_pending == 0 &&
+           plan.placement_uncertain == 0);
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 1 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
 
@@ -157,9 +162,9 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
     KhWaveNext nx = KH_WAVE_NEXT_PROFILE_WAVE;
-    for (int step = 0; step < 7; step++) {
+    for (int step = 0; step < 8; step++) {
         nx = kh_wave_plan_next(&plan, &obs, &close_pin);
-        if (step == 6) assert(nx == KH_WAVE_STOP);
+        if (step == 7) assert(nx == KH_WAVE_STOP);
         else assert(nx == KH_WAVE_NEXT_PROFILE_WAVE);
     }
     assert(plan.placement_uncertain == 0 && plan.alias_found == 0);
