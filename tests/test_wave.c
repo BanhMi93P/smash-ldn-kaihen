@@ -133,16 +133,16 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_attempt == 4 && plan.placement_uncertain == 0);
 
-    /* Selected extent marker ends phase -> rung0: dose4/0x670/hold1, step0. */
+    /* Selected extent marker ends phase -> rung0: dose7/0x340/hold0, step0. */
     obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
-    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1 && plan.aim_rung == 0);
+    assert(plan.guard_dose == 7 && plan.marker_offset == 0x340 && plan.burst_pages == 0 && plan.aim_rung == 0);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x670 && plan.guard_dose == 4);
+    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x340 && plan.guard_dose == 7);
 
     /* Dead-guard window retries the same step without advancing. */
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 0;
@@ -154,11 +154,11 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.header_step == 1 && plan.copy_attempt == 1 && plan.placement_uncertain == 0);
 
-    /* Finish rung0 (steps 2..6), then rung1 = dose4/0x670/hold2. */
+    /* Finish rung0 (steps 2..6), then wrap stops (single rung). */
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
-               plan.burst_pages == 1);
+        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x340 && plan.guard_dose == 7 &&
+               plan.burst_pages == 0);
     }
     /* Only one rung (fresh candidate): wrap stops the campaign. */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
