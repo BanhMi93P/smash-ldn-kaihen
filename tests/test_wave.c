@@ -98,13 +98,13 @@ int main(void) {
            closes7[20] == 0x301);
 
     /* Campaign planner: production profile 2 goes from the pin straight to
-       the positive copy phase (no pre-candidate extent/guard waves), dose 4,
-       aim 0x670, one held class-2 page. Seven nul-write steps; alias hit
+       the positive copy phase (no pre-candidate extent/guard waves), dose 2,
+       aim 0x2340, no burst. Seven nul-write steps; alias hit
        stops retained. Profile 1 keeps the extent qualification phase. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
-    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.burst_pages == 1 &&
-           plan.marker_offset == 0x670 && plan.header_step == 0 && plan.aim_rung == 0);
+    assert(plan.extent_phase == 0 && plan.guard_dose == 2 && plan.burst_pages == 0 &&
+           plan.marker_offset == 0x2340 && plan.header_step == 0 && plan.aim_rung == 0);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -115,12 +115,12 @@ int main(void) {
     int close_pin = -1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.pin_cached == 1 && plan.copy_attempt == 1 && close_pin == 0);
-    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1);
+    assert(plan.extent_phase == 0 && plan.guard_dose == 2 && plan.marker_offset == 0x2340 && plan.burst_pages == 0);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x670 && plan.guard_dose == 4);
+    assert(plan.copy_attempt == 2 && plan.header_step == 0 && plan.marker_offset == 0x2340 && plan.guard_dose == 2);
 
     /* Dead-guard window retries the same step without advancing. */
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 0;
@@ -140,8 +140,8 @@ int main(void) {
     /* Finish rung0 (steps 2..6), then wrap stops (single rung). */
     for (int expect_step = 2; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
-               plan.burst_pages == 1);
+        assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x2340 && plan.guard_dose == 2 &&
+               plan.burst_pages == 0);
     }
     /* Only one rung (fresh candidate): wrap stops the campaign. */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
@@ -170,7 +170,7 @@ int main(void) {
     assert(plan.placement_uncertain == 0 && plan.alias_found == 0);
 
     /* Profile 1 keeps the extent qualification phase and transitions to the
-       same dose4/aim0x670/burst1 positive phase after selection. */
+       same dose2/aim0x2340/burst0 positive phase after selection. */
     kh_wave_plan_init(&plan, 1, 3, 12);
     assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 3 && plan.burst_pages == 0 &&
            plan.marker_offset == 0x19a0 && plan.header_step == 0 && plan.aim_rung == 0);
@@ -186,7 +186,7 @@ int main(void) {
     obs.trigger_result = 0; obs.trigger_type = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
-    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1);
+    assert(plan.guard_dose == 2 && plan.marker_offset == 0x2340 && plan.burst_pages == 0);
 
     /* Canary change or ordinary failure stops uncertain. */
     kh_wave_plan_init(&plan, 2, 3, 12);

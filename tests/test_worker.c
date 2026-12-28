@@ -97,6 +97,39 @@ static void test_plans(void) {
     assert(kh_worker_plan(&hole_ctx, KH_ROLE_HOLE, &hole_plan) == 0);
     assert(hole_plan.steps[1].args[0] == 300000ULL);
 
+    /* ns2jb profile: two guards (0/150us), per-role delay overrides. */
+    KhWorkerContext ns = context();
+    ns.guard_dose = 2;
+    ns.delay_override[6] = 1700000ULL;
+    ns.delay_override[9] = 2800000ULL;
+    KhPlan ns_plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&ns, ns_plans) == 0);
+    assert(ns_plans[KH_ROLE_GUARD0].steps[2].args[0] == 0);
+    assert(ns_plans[KH_ROLE_GUARD1].steps[2].args[0] == 150000);
+    assert(ns_plans[KH_ROLE_CANARY].steps[1].args[0] == 1700000ULL);
+    assert(ns_plans[KH_ROLE_RELEASE].steps[1].args[0] == 2800000ULL);
+
+    /* ns2jb trigger: 400us after guard launch, wait holeDone, then sample. */
+    KhWorkerContext ns_trig = context();
+    ns_trig.post_guard_sleep_ns = 400000ULL;
+    ns_trig.abort_after_hole = 1;
+    KhPlan ns_trigger;
+    assert(kh_worker_plan(&ns_trig, KH_ROLE_TRIGGER, &ns_trigger) == 0);
+    assert(ns_trigger.count == 19);
+    int ns_guard = -1, ns_hole = -1, ns_sample = -1, ns_sleep = -1, ns_send = -1;
+    for (uint32_t i = 0; i < ns_trigger.count; i++) {
+        const KhStep *st = &ns_trigger.steps[i];
+        if (st->kind == KH_STEP_WAIT && st->args[0] == ctx.gates[KH_GATE_GUARD_LAUNCHED])
+            ns_guard = (int)i;
+        if (st->kind == KH_STEP_WAIT && st->args[0] == ctx.gates[KH_GATE_HOLE_DONE])
+            ns_hole = (int)i;
+        if (st->kind == KH_STEP_SLEEP && st->args[0] == 400000ULL) ns_sleep = (int)i;
+        if (st->name && strcmp(st->name, "sampleCompleted") == 0) ns_sample = (int)i;
+        if (st->kind == KH_STEP_SEND) ns_send = (int)i;
+    }
+    assert(ns_guard >= 0 && ns_sleep > ns_guard && ns_hole > ns_sleep &&
+           ns_sample > ns_hole && ns_send > ns_sample);
+
     /* release: pin, clearReport and preRelease sends, then groupReleased. */
     const KhPlan *release = &plans[KH_ROLE_RELEASE];
     assert(release->count == 15);
