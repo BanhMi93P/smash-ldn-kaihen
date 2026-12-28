@@ -130,7 +130,8 @@ roles cross-signal hole/group/guard gates around their timed sends. Join
 logs every native result (tick pairs bracket each send); a readback phase
 dumps the pin/clear/preRelease/request reply buffers.
 
-Send-path status (m2e.18): per-role clients are CloneObject handles from
+Send-path status (m2e.18 baseline; current M2f state in `AGENTS.md` and
+`docs/exploit-chain.md` §7): per-role clients are CloneObject handles from
 one dedicated domain session (13 separate GetService sessions exhaust
 fsp-srv's budget). Pin/clear/preRelease succeed as plain packets on the
 plain root session. Per-role requests are domain packets on the clones:
@@ -140,4 +141,6 @@ cmd 10 fail at transport (kernel `0xF601`, remapped by SendSyncRequest to
 `0x25a0b`). Opened storages are collected from replies (plain moved
 handle; domain object ids per clone) and closed after the wave — plain
 via svcClose, domain via close-object packets on the owning clone.
-Profile payloads replace the cmd-200 placeholders next.
+Later M2e/M2f builds replaced the placeholders with mounted-save clone
+packets, the 13-role concurrent wave plans, extent selection, and the
+positive 7-step alias-header install; see `docs/exploit-chain.md` §7.
