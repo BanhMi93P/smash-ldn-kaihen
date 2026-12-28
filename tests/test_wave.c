@@ -97,14 +97,14 @@ int main(void) {
     assert(close_count == 21 && closes7[13] == 0x201 && closes7[19] == 0x207 &&
            closes7[20] == 0x301);
 
-    /* Campaign planner (m2f.96): extent phase at init, then two positive
-       rungs at fixed dose4/aim0x670 with burst hold sweep 1 -> 2 pages
-       (bedropFS ladder first three attempts at aim 0x670: hold 0/1/2).
-       Each rung takes 7 nul-write header steps; alias hit stops retained. */
+    /* Campaign planner: production profile 2 goes from the pin straight to
+       the positive copy phase (no pre-candidate extent/guard waves), dose 4,
+       aim 0x670, one held class-2 page. Seven nul-write steps; alias hit
+       stops retained. Profile 1 keeps the extent qualification phase. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
-    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 3 && plan.burst_pages == 0 &&
-           plan.marker_offset == 0x19a0 && plan.header_step == 0 && plan.aim_rung == 0);
+    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.burst_pages == 1 &&
+           plan.marker_offset == 0x670 && plan.header_step == 0 && plan.aim_rung == 0);
     KhWaveObs obs;
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x777;
@@ -114,30 +114,8 @@ int main(void) {
     obs.pin_overlapped = 1;
     int close_pin = -1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.pin_cached == 1 && plan.extent_attempt == 1 && plan.copy_attempt == 0 && close_pin == 0);
-
-    /* Aborted extent wave retries extent. */
-    memset(&obs, 0, sizeof(obs));
-    obs.pin_result = 0; obs.canary_result = 0; obs.canary_type = 1;
-    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 2 && plan.copy_attempt == 0);
-
-    /* Non-aborted extent miss (0x202) retries extent safely. */
-    obs.native_completed = 0; obs.trigger_result = 0x202; obs.trigger_type = 0;
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 3 && plan.placement_uncertain == 0);
-
-    /* Directory hit (result 0, type 0: assembly short of marker) retries extent safely. */
-    obs.trigger_result = 0; obs.trigger_type = 0;
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_attempt == 4 && plan.placement_uncertain == 0);
-
-    /* Selected extent marker ends phase -> rung0: dose7/0x340/hold0, step0. */
-    obs.trigger_result = 0; obs.trigger_type = 1;
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
-    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1 && plan.aim_rung == 0);
+    assert(plan.pin_cached == 1 && plan.copy_attempt == 1 && close_pin == 0);
+    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
@@ -170,17 +148,14 @@ int main(void) {
     assert(plan.alias_found == 1 && plan.placement_uncertain == 1);
     obs.alias_hit = 0;
 
-    /* Exhaust all six pairs -> clean stop. */
+    /* Profile 2 full positive sweep ends cleanly. */
     kh_wave_plan_init(&plan, 2, 3, 12);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x778; obs.pin_overlapped = 1;
     obs.canary_result = 0; obs.canary_type = 1;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    obs.native_completed = 0; obs.trigger_result = 0; obs.trigger_type = 1;
-    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
-    assert(plan.extent_phase == 0 && plan.copy_attempt == 1);
-    obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
+    obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
     KhWaveNext nx = KH_WAVE_NEXT_PROFILE_WAVE;
     for (int step = 0; step < 7; step++) {
         nx = kh_wave_plan_next(&plan, &obs, &close_pin);
@@ -188,6 +163,25 @@ int main(void) {
         else assert(nx == KH_WAVE_NEXT_PROFILE_WAVE);
     }
     assert(plan.placement_uncertain == 0 && plan.alias_found == 0);
+
+    /* Profile 1 keeps the extent qualification phase and transitions to the
+       same dose4/aim0x670/burst1 positive phase after selection. */
+    kh_wave_plan_init(&plan, 1, 3, 12);
+    assert(plan.extent_phase == 1 && plan.extent_attempt == 1 && plan.guard_dose == 3 && plan.burst_pages == 0 &&
+           plan.marker_offset == 0x19a0 && plan.header_step == 0 && plan.aim_rung == 0);
+    memset(&obs, 0, sizeof(obs));
+    obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x779; obs.pin_overlapped = 1;
+    obs.canary_result = 0; obs.canary_type = 1;
+    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.pin_cached == 1 && plan.extent_attempt == 1 && plan.copy_attempt == 0 && close_pin == 0);
+    obs.native_completed = 0; obs.trigger_result = 0x202; obs.trigger_type = 0;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_attempt == 2 && plan.placement_uncertain == 0);
+    obs.trigger_result = 0; obs.trigger_type = 1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.extent_phase == 0 && plan.copy_attempt == 1 && plan.header_step == 0);
+    assert(plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1);
 
     /* Canary change or ordinary failure stops uncertain. */
     kh_wave_plan_init(&plan, 2, 3, 12);
