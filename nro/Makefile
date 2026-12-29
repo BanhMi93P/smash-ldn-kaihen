@@ -37,10 +37,10 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   of a homebrew executable (.nro). This is intended to be used for sysmodules.
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
-TARGET := smash-ldn-exploit
+TARGET := smash-ldn-exploit-fsgate
 APP_TITLE := Smash LDN Exploit
 APP_AUTHOR := Malev, DemoxDev
-APP_VERSION := m2f.168
+APP_VERSION := m2f.169
 ICON := icon.jpg
 BUILD		:=	build
 SOURCES		:=	../exploit ../pia ../exploit/kaihen
