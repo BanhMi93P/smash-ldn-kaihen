@@ -117,8 +117,10 @@ static void test_outcomes(void) {
                                            KH_ASSEMBLY_TRIGGER_SELECTED));
     assert(kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_NO_TAIL,
                                           KH_ASSEMBLY_TRIGGER_ROOT));
+    assert(kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_NO_TAIL,
+                                          KH_ASSEMBLY_TRIGGER_NOT_FOUND));
     assert(!kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_NO_TAIL,
-                                           KH_ASSEMBLY_TRIGGER_NOT_FOUND));
+                                           KH_ASSEMBLY_TRIGGER_SELECTED));
     assert(!kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_CORRECT,
                                            KH_ASSEMBLY_TRIGGER_ABORT));
 
@@ -130,8 +132,8 @@ static void test_outcomes(void) {
                                            KH_ASSEMBLY_TRIGGER_SELECTED, 1, 1, 1));
     assert(!kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_NO_TAIL,
                                            KH_ASSEMBLY_TRIGGER_SELECTED, 1, 1, 1));
-    assert(!kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_NO_TAIL,
-                                           KH_ASSEMBLY_TRIGGER_NOT_FOUND, 1, 1, 1));
+    assert(kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_NO_TAIL,
+                                          KH_ASSEMBLY_TRIGGER_NOT_FOUND, 1, 1, 1));
     assert(kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_NO_TAIL,
                                           KH_ASSEMBLY_TRIGGER_ABORT, 1, 1, 1));
     assert(!kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_CORRECT,
