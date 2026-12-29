@@ -35,6 +35,13 @@ int main(void) {
     assert(kh_probe_classify(0x202, 0) == KH_PROBE_LONG);
     assert(kh_probe_classify(0x2eea02, 0) == KH_PROBE_LONG);
 
+    /* Only measurement aims accepted for the later header/copy phase are safe. */
+    assert(kh_probe_header_aim_safe(0x340u));
+    assert(kh_probe_header_aim_safe(0x670u));
+    assert(!kh_probe_header_aim_safe(0x671u));
+    assert(!kh_probe_header_aim_safe(0x27eeu));
+    assert(!kh_probe_header_aim_safe(0));
+
     /* Every lattice distance resolves exactly within the bounded overshoot. */
     uint32_t count = 0, worst = 0;
     for (uint32_t n = 1; n <= 4; n++) {
