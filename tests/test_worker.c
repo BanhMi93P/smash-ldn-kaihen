@@ -669,6 +669,9 @@ int main(void) {
         u.abort_after_hole = 1;
         u.skip_release_probes = 1;
         u.guard_dose = 2;
+        u.hole_reads = 5;
+        u.delay_override[1] = 300000ULL;
+        u.delay_override[2] = 50000ULL;
         KhPlan up[KH_WORKER_COUNT];
         assert(kh_worker_plans(&u, up) == 0);
         int c_sig = find_step(&up[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
@@ -681,6 +684,10 @@ int main(void) {
                               u.gates[KH_GATE_TRIGGER_SAMPLED]);
         int h_send = find_send(&up[KH_ROLE_HOLE]);
         assert(h_wait >= 0 && h_sig > h_wait && h_send > h_sig);
+        int hole_sends = 0;
+        for (uint32_t i = 0; i < up[KH_ROLE_HOLE].count; i++)
+            if (up[KH_ROLE_HOLE].steps[i].kind == KH_STEP_SEND) hole_sends++;
+        assert(hole_sends == 5);
         for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_RELEASE; role++) {
             const KhPlan *pp = &up[role];
             int cw = find_step(pp, KH_STEP_WAIT, u.gates[KH_GATE_COMMIT_LAUNCHED]);
