@@ -663,6 +663,50 @@ int main(void) {
         assert(sends == 1);
     }
     {
+        KhWorkerContext u = context();
+        u.upstream_full = 1;
+        u.commit_gate_mode = 1;
+        u.abort_after_hole = 1;
+        u.skip_release_probes = 1;
+        u.guard_dose = 2;
+        KhPlan up[KH_WORKER_COUNT];
+        assert(kh_worker_plans(&u, up) == 0);
+        int c_sig = find_step(&up[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
+                              u.gates[KH_GATE_COMMIT_LAUNCHED]);
+        int c_send = find_send(&up[KH_ROLE_COMMIT]);
+        assert(c_sig >= 0 && c_send > c_sig);
+        int h_wait = find_step(&up[KH_ROLE_HOLE], KH_STEP_WAIT,
+                               u.gates[KH_GATE_COMMIT_LAUNCHED]);
+        int h_sig = find_step(&up[KH_ROLE_HOLE], KH_STEP_SIGNAL,
+                              u.gates[KH_GATE_TRIGGER_SAMPLED]);
+        int h_send = find_send(&up[KH_ROLE_HOLE]);
+        assert(h_wait >= 0 && h_sig > h_wait && h_send > h_sig);
+        for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_RELEASE; role++) {
+            const KhPlan *pp = &up[role];
+            int cw = find_step(pp, KH_STEP_WAIT, u.gates[KH_GATE_COMMIT_LAUNCHED]);
+            int hw = find_step(pp, KH_STEP_WAIT, u.gates[KH_GATE_TRIGGER_SAMPLED]);
+            int ps = find_send(pp);
+            assert(cw >= 0 && hw > cw && ps > hw);
+            assert(find_step(pp, KH_STEP_SLEEP, 0) < 0);
+        }
+        const KhPlan *up_rel = &up[KH_ROLE_RELEASE];
+        int rel_sends = 0;
+        for (uint32_t i = 0; i < up_rel->count; i++)
+            if (up_rel->steps[i].kind == KH_STEP_SEND) rel_sends++;
+        assert(rel_sends == 1);
+        for (uint32_t role = KH_ROLE_GUARD0; role <= KH_ROLE_GUARD1; role++) {
+            const KhPlan *gp = &up[role];
+            assert(find_step(gp, KH_STEP_WAIT, u.gates[KH_GATE_TRIGGER_SAMPLED]) >= 0);
+            assert(find_step(gp, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
+            assert(find_step(gp, KH_STEP_SLEEP, 0) >= 0);
+        }
+        const KhPlan *ut = &up[KH_ROLE_TRIGGER];
+        assert(find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
+        assert(find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_GUARD_LAUNCHED]) >= 0);
+        int uh = find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_HOLE_DONE]);
+        assert(uh >= 0 && find_send(ut) > uh);
+    }
+    {
         KhWorkerContext c3;
         kh_worker_context(&c3, 0x1000000ULL, 0x2000000ULL);
         c3.skip_hole_done_wait = 1;
