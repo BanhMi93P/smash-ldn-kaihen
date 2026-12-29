@@ -614,6 +614,26 @@ static void test_positive_wave_order(void) {
     assert(canary_done >= 0 && canary_sample >= 0 && guard_done >= 0);
     assert(release_launch >= 0);
 
+    /* Reference production wave: trigger waits MASTER directly (no ARM
+       prefix / 40 ms local sleep) and active roles use reference delays. */
+    KhWorkerContext ref = context();
+    ref.reference_wave = 1;
+    ref.guard_dose = 4;
+    KhPlan ref_trigger;
+    assert(kh_worker_plan(&ref, KH_ROLE_TRIGGER, &ref_trigger) == 0);
+    assert(ref_trigger.steps[0].kind == KH_STEP_WAIT &&
+           ref_trigger.steps[0].args[0] == ref.gates[KH_GATE_MASTER]);
+    for (uint32_t i = 0; i < ref_trigger.count; i++) {
+        const KhStep *st = &ref_trigger.steps[i];
+        assert(!(st->kind == KH_STEP_WAIT && st->args[0] == ref.gates[KH_GATE_ARM]));
+        assert(!(st->kind == KH_STEP_TICK && st->name &&
+                 strcmp(st->name, "localArmWake") == 0));
+    }
+    KhPlan ref_canary;
+    assert(kh_worker_plan(&ref, KH_ROLE_CANARY, &ref_canary) == 0);
+    assert(ref_canary.steps[0].kind == KH_STEP_WAIT &&
+           ref_canary.steps[0].args[0] == ref.gates[KH_GATE_MASTER]);
+
     /* Diagnostic no-tail control: all tails park and the trigger must not
        deadlock waiting for a done gate that no worker will signal. */
     KhWorkerContext none = post;
