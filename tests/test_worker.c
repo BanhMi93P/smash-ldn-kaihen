@@ -670,6 +670,7 @@ int main(void) {
         u.skip_release_probes = 1;
         u.guard_dose = 2;
         u.post_guard_sleep_ns = 400000ULL;
+        u.hole_hold_ns = 2500000ULL;
         u.delay_override[1] = 300000ULL;
         u.delay_override[2] = 50000ULL;
         KhPlan up[KH_WORKER_COUNT];
@@ -688,6 +689,15 @@ int main(void) {
         for (uint32_t i = 0; i < up[KH_ROLE_HOLE].count; i++)
             if (up[KH_ROLE_HOLE].steps[i].kind == KH_STEP_SEND) hole_sends++;
         assert(hole_sends == 1);
+        int h_hold = find_step(&up[KH_ROLE_HOLE], KH_STEP_SLEEP, 2500000ULL);
+        int h_tick_end = -1;
+        for (uint32_t i = h_send + 1; i < up[KH_ROLE_HOLE].count; i++)
+            if (up[KH_ROLE_HOLE].steps[i].kind == KH_STEP_TICK &&
+                strcmp(up[KH_ROLE_HOLE].steps[i].name, "end") == 0) {
+                h_tick_end = (int)i;
+                break;
+            }
+        assert(h_hold > h_send && h_tick_end > h_hold);
         for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_RELEASE; role++) {
             const KhPlan *pp = &up[role];
             int cw = find_step(pp, KH_STEP_WAIT, u.gates[KH_GATE_COMMIT_LAUNCHED]);
