@@ -65,7 +65,11 @@ The `.data` zero gap `main+0x4f3150b..0x4f35000` is used as scratch:
 
 - `SC_OFF = main+0x4f31800` (relative offsets in `exploit/main.c`)
 - worker code/status slots at `SC_OFF+0x2c00..0x3090`
-- ROP chain stack `SC_STACK = SC_OFF+0x1800`
+- ROP chain stack `SC_STACK = SC_OFF+0x1800`; the usable stack gap up to the N7
+  slots at `+0x2c00` is only `0x1400` bytes = **640 qwords**. `RB_MAXQ=704` and
+  `kh_tb_build_job` rejects chains with `g_rb.n >= RB_MAXQ-64` (639 qwords safe).
+  The current 10-gate wave-events chain is 632 qwords; an 11-gate chain (670
+  qwords) overwrote the N7 slots and crashed Smash during AAW writes.
 - status / mailbox block `SC_WCTL = SC_OFF+0x3300` (WRES0/WRES1/WCMD/WTGT/WARG0..2/WDATA/WSRC)
 - test scratch `SC_WTEST = SC_OFF+0x3700`
 
@@ -143,4 +147,10 @@ handle; domain object ids per clone) and closed after the wave — plain
 via svcClose, domain via close-object packets on the owning clone.
 Later M2e/M2f builds replaced the placeholders with mounted-save clone
 packets, the 13-role concurrent wave plans, extent selection, and the
-positive 7-step alias-header install; see `docs/exploit-chain.md` §7.
+positive 7-step alias-header install. Current waves carve 10 shared LightEvent
+gates at `allocation_base+0x2000` (stride `0x20`) and flags at `+0x2400`;
+per-role frame regions start at `0x10000` (stride `0x4000`), request pages at
+`0x47000`, and output/canary/tail buffers at `0x54000..0x60000`. The m2f.144+
+canary distance probe phase runs positive waves before opening the candidate;
+current state and probe timing caveats are in `AGENTS.md` and
+`docs/exploit-chain.md` §7.

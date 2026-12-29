@@ -126,11 +126,15 @@ Configuration on SW1: `/switch/kaihen.cfg` is normally
   incomplete copy, and stop on any collateral path change/displaced readback.
 - Do not commit `_private/`, keys, dumps, `handover.md`, or credentials.
 
-## Current exploit state (m2f.123)
+## Current exploit state (m2f.150)
 
-Validated on hardware (m2f.122 and earlier; m2f.123 uploaded, pending hardware run):
-- M0/M1/M2a/M2b/M2d/M2e and kaiHEN wave machinery run on hardware; 13 worker
-  threads bring up/join (intermittent `join timeout` can still abort a run;
+Current code/build commit: `2935023` (`kaihen: m2f.150 dose4 canary probe under m2f.146 commit timing`; docs may be newer).
+Current NRO SHA-256: `6bdd0c22513c63b16df328b3c26a255999ec82e974082a2dc898f2335a593b3c`.
+Last hardware log analyzed: `/tmp/opencode/console-m2f150.log` (re-fetch from SW1 if absent).
+
+Validated on hardware:
+- M0/M1/M2a/M2b/M2d/M2e and the kaiHEN wave machinery run on hardware; 13 worker
+  threads bring up/join (intermittent worker-0 `join timeout` can still abort a run;
   power-cycle SW2 and relaunch Smash fresh after UNSAFE).
 - **Extent selection works** with the split-sample trigger: trigger samples abort
   flags in-window, then waits `holeDone`, then sends. Current build keeps this for
@@ -138,93 +142,170 @@ Validated on hardware (m2f.122 and earlier; m2f.123 uploaded, pending hardware r
   Keep extent hole timing (`role_delays[1] = 3.2 ms`, 64 KiB offset-0 read).
 - **Alias header install**: positive payload `"/..\"` + `'B'` fill + 18-byte alias
   header at `marker_offset`, NUL-write steps ends `[17,7,6,5,4,1,0]` (zero bytes
-  folded to `0x42` until their step). Trigger returns canonical `0x2eec02` for a
-  clean positive wave; canary stays `0/1`. Readback (slot0 at `0x1400000`) runs ONLY
-  after step 6 with `win=1`; reading slot0 early masks hits. One rung per fresh
-  candidate. Slot1-only baseline priming is currently used; slots 2..9 are not
-  primed/checked.
-- **Positive-wave timing / gates (m2f.120–m2f.122)**:
-  - Added a 6th gate `KH_GATE_TRIGGER_SAMPLED`. For positive waves the hole and
-    canary roles do NOT sleep a fixed delay; both wait on `TRIGGER_SAMPLED`.
-    Trigger waits `GUARD_LAUNCHED` (signaled by the last active guard: guard1 for
-    dose ≤4, tail1/2/3 for dose 5/6/7), samples `spacing_decision` and abort flags
-    while the hole is still pending, signals `TRIGGER_SAMPLED`, then waits
-    `holeDone` and sends.
-  - Hole sends immediately on `TRIGGER_SAMPLED`; canary sleeps 20 µs after it so
-    the hole enters the FS queue first and completes before the canary ends while
-    the trigger still fires inside the held window.
-  - Positive waves use a 16 KiB offset-0 hole read; a pre-wave 16-byte
-    `plain_storage` offset-0 read (state 478/479, after dirty-write close) tries to
-    keep the hole block cache-hot. In m2f.122, 7 of 39 positive waves qualified
-    (`win=1 thr=1`, hole fast ~70–100 µs); the other waves had slow hole reads
-    (~1.8–3.7 ms) that serialize behind guards/canary and finish after a held role
-    ends → `win=0` retries (cap 12 per header step). A full 7-step run completed in
-    41 waves; long runs risk intermittent worker-0 `join timeout`.
-  - Window gate `kh_wave_trigger_window_ok()` checks all held roles live at trigger
-    start: canary, filler0/1, guard0/1, plus tail1..3 when `guard_dose ≥5..7`.
-    `thr` logs commit + active tails spanning trigger end.
-- **Storage open order / helpers (m2f.116, m2f.118, m2f.123)**:
-  - Leftover p23 job8/job10 content storages are closed before setup.
-  - Auxiliary cmd200 storage opened before pin; extra save clones 7..9 let tails
-    1..3 act as guard RenameFile roles for dose 5..7 (10 save clones total).
-  - m2f.123 closes the old `plain_storage`, reopens a fresh one before aux/pin/
-    candidate, and reorders baselines so the **candidate offset-0 prime read occurs
-    first** (before plain baselines) so the candidate class-51 descriptor array
-    should take the freed/fresh chunk 0. Hardware result pending.
-- **Geometry ruled out so far (all fresh-candidate, clean 7-step readbacks at
-  `hit=0 orig=1`, slot1 intact, no displaced slot, neighbor plain/pin/aux original)**:
-  - dose 4 (8 guard chunks) / aim `0x670` (assumes run2, arrayChunk0) with burst
-    0, 1, 2: m2f.113/114/115, plus aux-before-pin burst1 m2f.116/117 — all miss.
-  - dose 7 (14 guard chunks via tails1–3) / aim `0x340` (assumes run3,
-    arrayChunk0, `(3−2)×0x1000 − 4×0x330`): m2f.118 failed timing; m2f.122 completed
-    all 7 steps and missed (readback `slot0 7cd76503…`, `hit=0 orig=1`).
-  - Extent selection and positive copy trigger (`0x2eec02`) work; misses are not
-    timing/assembly failures.
-  - Remaining geometry suspects: class-51 descriptor array chunk index `k ≠ 0`
-    (target shifts by `+0x600·k`), runPages ≠ assumed, or target/order mismatch.
-    m2f.123 tests the `arrayChunk ≠ 0` hypothesis via plain-storage free/reopen +
-    candidate-first prime.
-- **Burst pages**: 128 × cmd400 objects on one fresh fsp-srv domain session, charged
-  after candidate baselines and held. Accept if all 128 replies succeeded and charge
-  ≥ `0x800`. Tested B=0/1/2 at aim `0x670`; no hit and no displaced/canary effect,
-  so bursts did not move the target distance in practice.
+  folded to `0x42` until their step). Clean positive waves return canonical
+  `0x2eec02`. Readback (slot0 at `0x1400000`) runs ONLY after step 6 with `win=1`;
+  reading slot0 early masks hits. One rung per fresh candidate; slot1-only baseline
+  priming is used (slots 2..9 are not primed/checked).
+- **Canary distance probe phase (m2f.144+)** runs before the candidate is opened and
+  has no candidate array live. Each probe is a positive copy wave that places
+  `/khprobe/selected` at the candidate aim in the trigger buffer. Canary result
+  classification (`kh_probe_classify`):
+  - `canary=0/1` (result 0, type 1) = copy stopped before canary -> **short**
+  - `canary=0/0` (result 0, type 0) = canary path became selected dir -> **exact**
+  - anything else = **long**
+  - any gate/timing failure = **invalid** (retry same aim)
+  `kh_probe_init(probe, with_warmup=1)` starts with a disposable warmup at `0x340`;
+  then a lattice walk over
+  `d = N*0x1000 + k*0x600 - c*0x330`, `N=1..4`, `k=0..7`, `c=0..4`,
+  bounded to `[0x340, 0x27ee]` (44 raw candidates), choosing near the midpoint of
+  the next `+0x570` search window. Max 9 real probes; on exact it opens the
+  candidate and enters the normal 7-step header/readback flow at that measured aim.
+  Max 4 consecutive invalid retries (`KH_PROBE_MAX_RETRIES=4`) then stop before the
+  candidate (`probe failed -> stopping before candidate`).
+  **Caveat:** the lattice formula was derived for a two-guard positive wave; m2f.150
+  switched the probe phase to `guard_dose=4` (to bring N=4 within the 5-piece payload)
+  without re-deriving the lattice. Verify the distance model for dose 4.
+
+### Build history that matters (m2f.140–m2f.150)
+
+- m2f.140–m2f.142 adopted the ns2jb profile 2 geometry (dose 2, aim `0x2340`,
+  5 pieces) and the trigger's `completedFlag` gate.
+- m2f.143 adopted ns2jb order controls-before-anchor, anchor on wave 1, 1.2 ms guard
+  lead; clean 8-copy-wave miss at `0x2340` (`hit=0 orig=1 step=6 aim=0x2340`).
+- m2f.144 added the canary distance probe phase before candidate open. All waits
+  were clean, but every probe returned `canary=0/1` through `0x27a0`.
+- m2f.145 added per-tail done gates and sent tails before commit. It failed at
+  bring-up with `M2d chain overflow at M2d events (598)`.
+- m2f.146 raised `RB_MAXQ` to 800 (later corrected, see below); a full run completed
+  with tails done before commit and all probes still `canary=0/1`. One `0x1340`
+  probe was invalidated by `native=1` (`2eea02`) and retried clean.
+- m2f.148 moved commit late (`2.1 ms`) and started the positive roles earlier
+  (`0.05–0.35 ms` tails, release `0.9 ms`, canary `1.45 ms`, fillers
+  `1.50/1.55 ms`) so every held handler would already be in flight when the trigger
+  fired. With 11 gates the wave-events ROP chain reached 670 qwords, overwriting
+  the N7 slots at `SC_OFF+0x2c00` and killing Smash at job349/job351.
+- m2f.149 fixed the crash: reused the unused `TRIGGER_SAMPLED` gate as tail0's done
+  gate (back to 10 gates, wave-events chain `chain=632` qwords), lowered `RB_MAXQ`
+  to 704 so the builder cap is 639 qwords. Hardware run stayed alive but every
+  probe aborted (`native=1`, `2eea02`) because commit at 2.1 ms started after
+  canary/fillers/guards and they finished before the trigger sampled.
+- m2f.150 restored m2f.146 timing (`commit=2.0 ms`, tails `0.1–0.4 ms`, canary
+  `2.3 ms`, fillers `2.5/2.65 ms`, release `3.1 ms`, post-guard sleep `200 us`,
+  `abort_after_hole=1`, `skip_hole_aborts=1`) and switched the probe phase to
+  `guard_dose=4`. Hardware run completed cleanly (no crash; `Exploit session ended`)
+  but **all probe waves were invalid**:
+  - wave 1 pin wave ran cleanly (`waves=1 pin_wave=1`),
+  - waves 2–6 were the warmup at `0x340` repeated with `valid=0 canary=0/1
+    outcome=3 rc=0`, `native=1/0/0`, `trig=2eea02/0`, `win=0 thr=1 paths=1 trigok=0`,
+    `commit=0 hole=0 clr=0 pre=0`,
+  - rolespan shows the trigger/commit span is present (`thr=1`) but canary/fillers/
+    guards are not live at trigger start (`win=0`, `liveG=0`); `completedFlag` was
+    already 1 when the trigger sampled (`native=1`), so the trigger pre-aborted
+    before sending (`2eea02`),
+  - retries hit 5 -> `canary probe failed -> stopping before candidate`; no
+    candidate was opened and no geometry test occurred.
+
+### Current blocker and likely next move
+
+The immediate blocker is **probe-wave qualification**, not geometry. Make at least
+one positive probe wave produce `valid=1`, `win=1`, `thr=1`, `paths=1`, `trigok=1`,
+`native=0/0/0`, `trigger=2eec02`, with canary `0/1` (or `0/0` exact). The core issue:
+the trigger waits on `COMMIT_LAUNCHED`, all active tail-done gates, `holeDone`, and
+(for last guard) `GUARD_LAUNCHED + post_guard_sleep`, but the protected roles
+(canary/fillers/guards) are not guaranteed to still be pending when it samples;
+`completedFlag=1` makes the trigger zero its input (`2eea02`). Fixed sleeps are not
+ordering across threads (and worker sleeps scale unexpectedly); use gates/queue
+ordering so canary/fillers/guards are launched but still blocked behind the commit
+when the trigger samples.
+
+Remember for dose 4: filler0 and filler1 are **guard roles** (they wait
+`GROUP_RELEASED` and then take guard delays), unlike dose 2 where they were timed
+roles; the last guard is guard1. Release waits its delay, sends pin/clear/preRelease,
+then signals `GROUP_RELEASED`. The trigger currently waits the last guard's
+`GUARD_LAUNCHED` signal (sent before the guard's send) plus `200 us`, so timing must
+be reasoned through this chain.
+
+Gate/scratch constraints:
+- Wave gates are at `allocation_base+0x2000`, stride `0x20`, `KH_GATE_COUNT=10`:
+  `MASTER, HOLE_DONE, GROUP_RELEASED, GUARD_LAUNCHED, ARM, TRIGGER_SAMPLED`
+  (reused as tail0 done gate), `TAIL1_DONE, TAIL2_DONE, TAIL3_DONE,
+  COMMIT_LAUNCHED`. Flags are at `allocation_base+0x2400`; worker stacks at
+  `0x3000`; frames at `0x10000` stride `0x4000`; request pages at `0x47000`;
+  trigger input `0x54000`; canary path `0x55000`; tail inputs `0x56000`/`0x5b000`/
+  `0x5c000`/`0x5d000`; filler/guard paths `0x57000..0x5a000`; output `0x5e000`;
+  hole output `0x60000`.
+- `SC_OFF=main+0x4f31800`; `SC_STACK=SC_OFF+0x1800`; N7 slots begin at
+  `SC_OFF+0x2c00` (`SC_SLOT_MALLOC`). The ROP stack gap is therefore only
+  `0x1400` bytes = **640 qwords**. `RB_MAXQ=704` and the `kh_tb_build_job` guard
+  rejects `g_rb.n >= RB_MAXQ-64` = 640; the 10-gate events chain is 632 qwords.
+  Do not add an 11th gate or lengthen the events chain without moving scratch.
+
+Geometry experiments ruled out so far (fresh candidate, clean 7-step readbacks at
+`hit=0 orig=1`, slot1 intact, no displaced slot, neighbor plain/pin/aux original):
+- dose 4 (8 guard chunks) / aim `0x670` with burst 0/1/2: m2f.113–m2f.117 — miss.
+- dose 7 (14 guard chunks via tails 1–3) / aim `0x340`: m2f.122 completed 7 steps —
+  miss (`slot0 7cd76503…`, `hit=0 orig=1`).
+- dose 2 / aim `0x2340` ns2jb geometry: m2f.143 — clean miss.
+- m2f.123 changed plain-storage free/reopen + candidate-first prime (arrayChunk
+  hypothesis); later builds moved to the canary probe phase.
+- Remaining geometry suspects: class-51 descriptor array chunk index `k != 0`
+  (target shifts by `+0x600*k`), runPages != assumed, or target/order mismatch.
+  Do not raise copy aims blindly; historical safety rules keep copy/header aims
+  <= `0x670` even though probe lattice now reaches `0x27ee` for measurement only.
+
+Other validated/measured facts:
+- **Burst pages**: 128 x cmd400 objects on one fresh fsp-srv domain session,
+  charged after candidate baselines and held. Accept if all 128 replies succeeded
+  and charge >= `0x800`. Tested B=0/1/2 at aim `0x670`; no hit and no
+  displaced/canary effect, so bursts did not move the target distance in practice.
 - **Neighbor diagnostics**: after readback, slot-0 reads probe `plain`, `pin`,
   `aux` (p23 storages skipped after m2f.116; `rootstor` read fails because
   root_session closed it). `NEIGHBOR HIT on <name>` would identify a header landing
-  in another content-storage class-51 array. None hit so far.
+  in another content-storage class-51 array.
 - **External measurements (other Smash tree)**: per-fsp-session 10 live content
   storages (`0x328e02` on 11th); global 16 live fsp objects (17th blocks forever);
-  pin cost ≈ `0x3530`/`0x3600` c5; 59 cmd1200 group costs ≈ `0x2F80` before close;
-  128 cmd400 page charge ≈ `0xF90`/`0xFE0`; their true bursts up to 12 clean pages
+  pin cost ~`0x3530`/`0x3600` c5; 59 cmd1200 group costs ~`0x2F80` before close;
+  128 cmd400 page charge ~`0xF90`/`0xFE0`; their true bursts up to 12 clean pages
   plus aligned aim scans were all short (their extent assembly never selected).
+- **Storage open order / helpers**: leftover p23 job8/job10 content storages closed
+  before setup; auxiliary cmd200 storage opened before pin; extra save clones 7..9
+  let tails 1..3 act as guard RenameFile roles for dose 5..7 (10 save clones total).
+  m2f.123 closes/reopens plain, then opens aux/pin/candidate and primes candidate
+  offset-0 first.
 
 Known pitfalls / lessons:
-- Unscaled worker sleeps on Switch 2 are 1.63× longer than their ns argument
-  (31.25 MHz conversion vs 19.2 MHz counter). Keep sleep scaling off; use gate
-  ordering (`TRIGGER_SAMPLED`) for positive hole/canary rather than fixed sleeps.
-- Positive hole/canary ordering: if the hole is queued *after* the guards or the
-  canary, slow hole reads finish after a held role ends → `win=0`. Hole must enter
-  before canary (20 µs stagger) and the trigger must sample spacing while the hole
-  is still pending (`TRIGGER_SAMPLED`); fast cache-hit hole reads give `win=1`,
-  slow reads can still lose held-role liveness.
-- `TRIGGER_SAMPLED` is only used on positive waves (`hole_after_sample=1`); extent
-  waves keep `hole_delay_ns=0` default (role_delays[1]=3.2 ms) and do not signal
-  it. Last guard role depends on dose; update both `last_guard_role()` and the
-  held-role window list if guard slots change.
+- **Worker sleeps on Switch 2 are not reliable fixed-time ordering** (reported
+  ~1.63x longer than ns arguments in the 31.25 MHz vs 19.2 MHz mismatch, and
+  scheduling adds jitter). Keep sleep scaling off; prefer gates for ordering.
+  Rolespan log conversion uses `/31250` ticks/us; raw `GetSystemTick` timing in
+  the log can disagree with intended delays — do not design ordering from sleeps
+  alone.
+- Positive hole/canary caveat from m2f.120–122 (when `hole_after_sample=1`):
+  hole sends immediately on `TRIGGER_SAMPLED`; canary sleeps 20 us after it so hole
+  enters FS queue first. Current m2f.150 positive path sets `wave_hole_after_sample=0`
+  and uses `hole_delay_ns=300000`, `tail_gate_mode=1`, `skip_hole_aborts=1`,
+  `abort_after_hole=1`, waiting `holeDone` then sampling completedFlag.
+- `TRIGGER_SAMPLED` is currently reused as tail0's done gate in tail-gate mode; do
+  not assume it is free for split-sample on positive waves. Extent waves still use
+  split-sample and keep `hole_after_sample=0`, `hole_delay_ns=0` default
+  (`role_delays[1]=3.2 ms`), and do not signal `TRIGGER_SAMPLED`.
 - `skip_hole_wait` must be 0 for extent and positive waves (split-sample trigger).
-- The launch window gate requires all held roles live at trigger start (`win`);
-  `thr` checks commit + active tails (pieces) span trigger end. On `win=0` the same
-  header step is retried up to 12 times; exhaustion sets `placementUncertain`.
+- Last guard role depends on dose (`last_guard_role()`), and the held-role window
+  list in `kh_wave_trigger_window_ok()` must be updated if guard slots change
+  (canary, filler0/1, guard0/1, plus tail1..3 at dose >= 5..7).
+- Launch window gate requires all held roles live at trigger start (`win`);
+  `thr` checks commit + active tails span trigger end. On `win=0` same header step
+  retries up to 12 times; exhaustion sets `placementUncertain`.
 - Slot-number collision: wave-client states must avoid `KH_WAVE_CLIENT_DONE` (500)
-  and existing state ranges; check `kh_wave_client_step`/`deliver` before adding states.
+  and existing state ranges; check `kh_wave_client_step`/`deliver` before adding.
 - Counter cmd1009 peaks clear on read; single-read deltas are noisy (e.g. burst
-  charge 3424 vs expected 4096). Do not hard-fail exact byte equality on Smash
-  without double reads; log values and use tolerant gates.
-- True bursts have not changed geometry on Smash; do not assume they shrink the
-  free run below the candidate array without new evidence.
+  charge 3424 vs expected 4096). Log values and use tolerant gates.
 - Long runs (m2f.121 25 waves, m2f.118 wave5) intermittently hit worker-0
   `join timeout`; power-cycle SW2 + fresh Smash after UNSAFE. Even clean readback
-  runs still require a fresh Smash process before the next NRO run.
+  runs require a fresh Smash process before the next NRO run.
+- ROP chain scratch cap: events chain with 11 gates = 670 qwords crashed Smash
+  during job351 AAW writes by overwriting N7 slots; 10 gates = 632 qwords fits.
+  Guard check in `kh_tb_build_job` is `g_rb.n >= RB_MAXQ-64`.
 
 ## Upstream references (local research only)
 

@@ -92,7 +92,8 @@ this nnSdk build byte-for-byte, except thread `current`/`longjmp`, event
 - `SC_COPYBUF = +0x000`, `SC_SAVE_S = +0x100`
 - X8 tables: `SC_X8_SOCK = +0x200`, `SC_X8_SEND = +0x300`, `SC_X8_DYN = +0x400`
 - `SC_FD_STRUCT = +0x800`, `SC_INETADDR = +0x900`
-- `SC_STACK = +0x1800` (Pia ROP stack)
+- `SC_STACK = +0x1800` (Pia/wave ROP stack; only 640 qwords fit before the N7
+  slots at `+0x2c00`, and the wave-events chain currently uses 632 qwords)
 - new slots: `SC_SLOT_MALLOC = +0x2c00` ... `SC_SLOT_WCALL = +0x2c58`
 - `SC_STATUS = +0x2d00`
 - `SC_WCTL = +0x3300`: WRES0, WRES1, WCMD, WTGT, WARG0..2, WDATA (+0x80), WSRC (+0x180)
