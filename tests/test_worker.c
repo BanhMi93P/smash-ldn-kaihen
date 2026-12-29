@@ -566,6 +566,26 @@ static void test_positive_wave_order(void) {
     assert(t_group >= 0 && t_guard > t_group && t_sleep > t_guard &&
            t_spacing > t_sleep && t_completed > t_spacing && t_early > t_completed &&
            t_signal > t_early && t_hole > t_signal && t_send > t_hole);
+
+    /* Early tails wait only on master and skip completedFlag; commit/canary
+       still use the commit-launch gate. */
+    KhWorkerContext early = context();
+    early.guard_dose = 4;
+    early.commit_gate_mode = 1;
+    early.early_tails = 1;
+    early.hole_after_sample = 1;
+    KhPlan early_plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&early, early_plans) == 0);
+    int tail_commit_gate = find_step(&early_plans[KH_ROLE_TAIL0], KH_STEP_WAIT,
+                                     early.gates[KH_GATE_COMMIT_LAUNCHED]);
+    int tail_completed = find_step(&early_plans[KH_ROLE_TAIL0], KH_STEP_SET_BYTE,
+                                   early.completed_flag);
+    int canary_commit_gate = find_step(&early_plans[KH_ROLE_CANARY], KH_STEP_WAIT,
+                                       early.gates[KH_GATE_COMMIT_LAUNCHED]);
+    int commit_ready = find_step(&early_plans[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
+                                 early.gates[KH_GATE_COMMIT_LAUNCHED]);
+    assert(tail_commit_gate < 0 && tail_completed < 0);
+    assert(canary_commit_gate >= 0 && commit_ready >= 0);
 }
 
 int main(void) {
