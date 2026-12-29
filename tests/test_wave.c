@@ -116,7 +116,7 @@ int main(void) {
     int close_pin = -1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.pin_cached == 1 && plan.copy_attempt == 1 && close_pin == 0);
-    obs.post_health_ok = 1;
+    obs.post_health_ok = 1; obs.pre_release_used = 0x600;
     assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 1);
 
     /* Aborted positive wave retries same step. */
@@ -156,7 +156,7 @@ int main(void) {
     kh_wave_plan_init(&plan, 2, 3, 12);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x778; obs.pin_overlapped = 1;
-    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1;
+    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1; obs.pre_release_used = 0x600;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_type = 0; obs.trigger_window_ok = 1;
@@ -168,13 +168,30 @@ int main(void) {
     }
     assert(plan.placement_uncertain == 0 && plan.alias_found == 0);
 
+    /* A low pre-release cache value retries the same step instead of
+       accepting a possibly malformed NUL step. */
+    kh_wave_plan_init(&plan, 2, 3, 12);
+    memset(&obs, 0, sizeof(obs));
+    obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x77d; obs.pin_overlapped = 1;
+    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1;
+    obs.pre_release_used = 0x600;
+    obs.trigger_result = 0x2eea02; obs.native_completed = 1;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 1;
+    obs.pre_release_used = 0x100;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.header_step == 0 && plan.window_retries == 1);
+    obs.pre_release_used = 0x600;
+    assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
+    assert(plan.header_step == 1);
+
     /* Positive header waves accept a canary flip as diagnostic when the
        post-wave health is good and no collateral path changed; a failed
        post-health check or collateral change rejects the wave. */
     kh_wave_plan_init(&plan, 2, 3, 12);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x77b; obs.pin_overlapped = 1;
-    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1;
+    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1; obs.pre_release_used = 0x600;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 1;
@@ -186,7 +203,7 @@ int main(void) {
     kh_wave_plan_init(&plan, 2, 3, 12);
     memset(&obs, 0, sizeof(obs));
     obs.pin_result = 0; obs.pin_moves = 1; obs.pin_handle = 0x77c; obs.pin_overlapped = 1;
-    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1;
+    obs.canary_result = 0; obs.canary_type = 1; obs.post_health_ok = 1; obs.pre_release_used = 0x600;
     obs.trigger_result = 0x2eea02; obs.native_completed = 1;
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     obs.native_completed = 0; obs.trigger_result = 0x2eec02; obs.trigger_window_ok = 1;
