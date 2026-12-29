@@ -487,6 +487,87 @@ static void test_mini_pin_plans(void) {
     }
 }
 
+static int find_step(const KhPlan *plan, KhStepKind kind, uint64_t arg0) {
+    for (uint32_t i = 0; i < plan->count; i++)
+        if (plan->steps[i].kind == kind && plan->steps[i].args[0] == arg0) return (int)i;
+    return -1;
+}
+
+static int find_send(const KhPlan *plan) {
+    for (uint32_t i = 0; i < plan->count; i++)
+        if (plan->steps[i].kind == KH_STEP_SEND) return (int)i;
+    return -1;
+}
+
+static void test_positive_wave_order(void) {
+    KhWorkerContext ctx = context();
+    ctx.guard_dose = 4;
+    ctx.commit_gate_mode = 1;
+    ctx.hole_after_sample = 1;
+    ctx.post_guard_sleep_ns = 300000ULL;
+    ctx.delay_override[6] = 800000ULL;
+    ctx.delay_override[9] = 1200000ULL;
+    KhPlan plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&ctx, plans) == 0);
+
+    /* Commit signals COMMIT_LAUNCHED immediately before its send. */
+    int commit_sig = find_step(&plans[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
+                               ctx.gates[KH_GATE_COMMIT_LAUNCHED]);
+    int commit_send = find_send(&plans[KH_ROLE_COMMIT]);
+    assert(commit_sig >= 0 && commit_send > commit_sig);
+
+    /* Every other FS sender waits COMMIT_LAUNCHED before its delay. */
+    for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_GUARD1; role++) {
+        int gate = find_step(&plans[role], KH_STEP_WAIT,
+                             ctx.gates[KH_GATE_COMMIT_LAUNCHED]);
+        int send = -1;
+        for (uint32_t i = 0; i < plans[role].count; i++)
+            if (plans[role].steps[i].kind == KH_STEP_SEND) send = (int)i;
+        assert(gate >= 0 && send > gate);
+    }
+
+    /* Hole waits the trigger sample gate; canary/guards do not. */
+    KhPlan *hole = &plans[KH_ROLE_HOLE];
+    int hole_gate = find_step(hole, KH_STEP_WAIT, ctx.gates[KH_GATE_TRIGGER_SAMPLED]);
+    int hole_send = find_send(hole);
+    int hole_commit = find_step(hole, KH_STEP_WAIT, ctx.gates[KH_GATE_COMMIT_LAUNCHED]);
+    assert(hole_gate >= 0 && hole_send > hole_gate && hole_commit < 0);
+
+    KhPlan *canary = &plans[KH_ROLE_CANARY];
+    int canary_commit = find_step(canary, KH_STEP_WAIT, ctx.gates[KH_GATE_COMMIT_LAUNCHED]);
+    int canary_gate = find_step(canary, KH_STEP_WAIT, ctx.gates[KH_GATE_TRIGGER_SAMPLED]);
+    int canary_sleep = find_step(canary, KH_STEP_SLEEP, 800000ULL);
+    int canary_send = find_send(canary);
+    assert(canary_commit >= 0 && canary_sleep > canary_commit && canary_send > canary_sleep);
+    assert(canary_gate < 0);
+
+    KhPlan *guard1 = &plans[KH_ROLE_GUARD1];
+    int g1_group = find_step(guard1, KH_STEP_WAIT, ctx.gates[KH_GATE_GROUP_RELEASED]);
+    int g1_gate = find_step(guard1, KH_STEP_WAIT, ctx.gates[KH_GATE_TRIGGER_SAMPLED]);
+    int g1_sleep = find_step(guard1, KH_STEP_SLEEP, 250000ULL);
+    int g1_sample = step_index(guard1, "sampleReceiveOrder");
+    int g1_launch = find_step(guard1, KH_STEP_SIGNAL, ctx.gates[KH_GATE_GUARD_LAUNCHED]);
+    int g1_send = find_send(guard1);
+    assert(g1_group >= 0 && g1_sleep > g1_group && g1_sample > g1_sleep &&
+           g1_launch > g1_sample && g1_send > g1_launch && g1_gate < 0);
+
+    /* Trigger samples all three decisions, signals TRIGGER_SAMPLED, then
+       waits for the gated hole read before sending. */
+    KhPlan *trig = &plans[KH_ROLE_TRIGGER];
+    int t_group = find_step(trig, KH_STEP_WAIT, ctx.gates[KH_GATE_GROUP_RELEASED]);
+    int t_guard = find_step(trig, KH_STEP_WAIT, ctx.gates[KH_GATE_GUARD_LAUNCHED]);
+    int t_sleep = find_step(trig, KH_STEP_SLEEP, 300000ULL);
+    int t_spacing = step_index(trig, "sampleMinimumSpacing");
+    int t_completed = step_index(trig, "sampleCompleted");
+    int t_early = step_index(trig, "sampleEarlyHole");
+    int t_signal = find_step(trig, KH_STEP_SIGNAL, ctx.gates[KH_GATE_TRIGGER_SAMPLED]);
+    int t_hole = find_step(trig, KH_STEP_WAIT, ctx.gates[KH_GATE_HOLE_DONE]);
+    int t_send = find_send(trig);
+    assert(t_group >= 0 && t_guard > t_group && t_sleep > t_guard &&
+           t_spacing > t_sleep && t_completed > t_spacing && t_early > t_completed &&
+           t_signal > t_early && t_hole > t_signal && t_send > t_hole);
+}
+
 int main(void) {
     test_context();
     test_plans();
@@ -495,6 +576,7 @@ int main(void) {
     test_results();
     test_mini_pin_plans();
     test_commit_delay_override();
+    test_positive_wave_order();
     {
         KhWorkerContext c5;
         kh_worker_context(&c5, 0x1000000ULL, 0x2000000ULL);
