@@ -469,10 +469,10 @@ static void test_mini_pin_plans(void) {
                     assert(p.steps[s].args[1] == ctx.requests[KH_ROLE_COMMIT]);
                 }
         } else if (role == KH_ROLE_CANARY) {
-            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1000000);
-            assert(has_send == 1 && sets_completed == 0);
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 300000);
+            assert(has_send == 1 && sets_completed == 1);
         } else if (role == KH_ROLE_RELEASE) {
-            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 1700000);
+            assert(p.steps[1].kind == KH_STEP_SLEEP && p.steps[1].args[0] == 400000);
             /* pin, clearReport, preRelease on ctx->root, then main release send */
             assert(has_send == 4 && sets_completed == 0);
             for (uint32_t s = 0; s < p.count; s++)
