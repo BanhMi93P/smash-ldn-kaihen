@@ -46,7 +46,6 @@ ENTRIES = [
     ("THREAD_SVCSTART",     0x38984c, 0x08,  "svc #0x09 StartThread wrapper"),
     ("THREAD_SVCWAIT",      0x3898fc, 0x18,  "svc #0x18 WaitSynchronization wrapper"),
     ("THREAD_SVCACTIVITY",  0x389a14, 0x08,  "svc #0x32 SetThreadActivity wrapper"),
-    ("THREAD_MANAGER_PTR",  0xc3ac10, 0x08,  "read64 -> nn::os ThreadManager pointer (list head at +0xF8)"),
     ("TIMING_TICK",         0x332600, 0x08,  "nn::os::GetSystemTick()"),
     ("TIMING_FREQUENCY",    0x332610, 0x0C,  "nn::os::GetSystemTickFrequency()"),
     ("TIMING_PRIORITY",     0x331cb0, 0x08,  "nn::os::GetThreadPriority(thread)"),

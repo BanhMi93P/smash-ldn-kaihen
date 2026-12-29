@@ -73,7 +73,6 @@ to `sdk_base = main_base + 0x154f4000` unless noted.
 | raw `svc #0x0a` ExitThread wrapper | `0x389854` |
 | raw `svc #0x18` WaitSynchronization wrapper | `0x3898fc` |
 | raw `svc #0x32` SetThreadActivity wrapper | `0x389a14` |
-| `nn::os` ThreadManager pointer global (`+0xF8` list head) | `0xc3ac10` |
 | svc WaitForAddress / SignalToAddress wrappers | `0x389a24` / `0x389a2c` |
 | `nn::socket::Socket` thunk | `0x36ae60` |
 | `nn::socket::Connect` thunk | `0x36ad70` |
