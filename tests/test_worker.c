@@ -684,6 +684,47 @@ int main(void) {
                 has_hole_wait++;
         assert(has_hole_wait == 1);
     }
+    {
+        KhWorkerContext m = context();
+        m.assembly_minimal = 1;
+        m.commit_gate_mode = 1;
+        m.abort_after_hole = 1;
+        m.skip_hole_aborts = 1;
+        m.active_tails = 4;
+        m.guard_dose = 4;
+        m.park_roles = 0xfc0u;
+        KhPlan mp[KH_WORKER_COUNT];
+        assert(kh_worker_plans(&m, mp) == 0);
+        int c_sig = find_step(&mp[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
+                              m.gates[KH_GATE_COMMIT_LAUNCHED]);
+        int c_send = find_send(&mp[KH_ROLE_COMMIT]);
+        assert(c_sig >= 0 && c_send > c_sig);
+        int h_wait = find_step(&mp[KH_ROLE_HOLE], KH_STEP_WAIT,
+                               m.gates[KH_GATE_COMMIT_LAUNCHED]);
+        int h_sig = find_step(&mp[KH_ROLE_HOLE], KH_STEP_SIGNAL,
+                              m.gates[KH_GATE_TRIGGER_SAMPLED]);
+        int h_send = find_send(&mp[KH_ROLE_HOLE]);
+        assert(h_wait >= 0 && h_sig > h_wait && h_send > h_sig);
+        assert(find_step(&mp[KH_ROLE_HOLE], KH_STEP_SLEEP, 0) < 0);
+        for (uint32_t ti = 0; ti < 4; ti++) {
+            const KhPlan *tp = &mp[KH_ROLE_TAIL0 + ti];
+            int tw = find_step(tp, KH_STEP_WAIT, m.gates[KH_GATE_COMMIT_LAUNCHED]);
+            int th = find_step(tp, KH_STEP_WAIT, m.gates[KH_GATE_TRIGGER_SAMPLED]);
+            int ts = find_send(tp);
+            assert(tw >= 0 && th > tw && ts > th);
+            assert(find_step(tp, KH_STEP_SLEEP, 0) < 0);
+        }
+        const KhPlan *trig = &mp[KH_ROLE_TRIGGER];
+        assert(find_step(trig, KH_STEP_WAIT, m.gates[KH_GATE_GROUP_RELEASED]) < 0);
+        assert(find_step(trig, KH_STEP_WAIT, m.gates[KH_GATE_GUARD_LAUNCHED]) < 0);
+        int hole_wait = find_step(trig, KH_STEP_WAIT, m.gates[KH_GATE_HOLE_DONE]);
+        int trig_send = find_send(trig);
+        assert(hole_wait >= 0 && trig_send > hole_wait);
+        for (uint32_t role = KH_ROLE_CANARY; role <= KH_ROLE_GUARD1; role++) {
+            assert(m.park_roles & (1u << role));
+            assert(find_send(&mp[role]) < 0);
+        }
+    }
     puts("test_worker: ok");
     return 0;
 }

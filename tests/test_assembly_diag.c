@@ -32,8 +32,8 @@ static void test_paths(void) {
                   "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd") == 0);
     assert(strcmp(diag.markers[0],
                   "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd/SPAN_M00") == 0);
-    assert(strcmp(diag.markers[26],
-                  "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd/SPAN_M26") == 0);
+    assert(strcmp(diag.markers[27],
+                  "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd/SPAN_M27") == 0);
     for (uint32_t i = 0; i < KH_ASSEMBLY_MARKER_COUNT; i++) {
         assert(strlen(diag.markers[i]) < KH_ASSEMBLY_PATH_CAP);
         for (uint32_t j = i + 1; j < KH_ASSEMBLY_MARKER_COUNT; j++)
@@ -68,11 +68,37 @@ static void test_payloads(void) {
                   "/khprobe/X0_1234abcd/X1_1234abcd/X2_1234abcd/SPAN_M01");
     check_payload(&diag, KH_ASSEMBLY_CONTROL_NO_TAIL,
                   "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd/SPAN_M02");
+    check_payload(&diag, KH_ASSEMBLY_CONTROL_SHORT,
+                  "/khprobe/S0_1234abcd/S1_1234abcd/S2_1234abcd/SPAN_M03");
 
     static uint8_t payload[KH_ASSEMBLY_EXTENT + 1];
-    assert(kh_assembly_diag_payload(&diag, 3, payload, sizeof(payload)) == -1);
+    assert(kh_assembly_diag_payload(&diag, KH_ASSEMBLY_CONTROL_COUNT,
+                                    payload, sizeof(payload)) == -1);
     assert(kh_assembly_diag_payload(&diag, 0, payload, KH_ASSEMBLY_EXTENT) == -1);
     assert(kh_assembly_diag_payload(NULL, 0, payload, sizeof(payload)) == -1);
+
+    memset(payload, 0xa5, sizeof(payload));
+    uint32_t tail_len = 0;
+    assert(kh_assembly_diag_short_payload(&diag, payload, sizeof(payload),
+                                          &tail_len) == 0);
+    assert(tail_len > 0 && tail_len < KH_ASSEMBLY_PIECE);
+    for (uint32_t i = 0; i < KH_ASSEMBLY_PIECE; i++) assert(payload[i] != 0);
+    assert(memcmp(payload, "/khprobe/", 9) == 0);
+    assert(payload[KH_ASSEMBLY_PIECE] == '/');
+    assert(payload[KH_ASSEMBLY_PIECE + tail_len - 1] == 0);
+    uint8_t combined[KH_ASSEMBLY_EXTENT + 1];
+    memset(combined, 0, sizeof(combined));
+    memcpy(combined, payload, KH_ASSEMBLY_PIECE);
+    memcpy(combined + KH_ASSEMBLY_PIECE, payload + KH_ASSEMBLY_PIECE, tail_len);
+    char path[128];
+    normalized(path, combined);
+    assert(strcmp(path, diag.markers[KH_ASSEMBLY_CONTROL_SHORT]) == 0);
+    assert(kh_assembly_diag_short_payload(&diag, payload, KH_ASSEMBLY_EXTENT,
+                                          &tail_len) == -1);
+    assert(kh_assembly_diag_short_payload(&diag, payload, sizeof(payload),
+                                          NULL) == -1);
+    assert(kh_assembly_diag_short_payload(NULL, payload, sizeof(payload),
+                                          &tail_len) == -1);
 }
 
 static void test_slash_probe(void) {
@@ -121,11 +147,21 @@ static void test_outcomes(void) {
                                           KH_ASSEMBLY_TRIGGER_NOT_FOUND));
     assert(!kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_NO_TAIL,
                                            KH_ASSEMBLY_TRIGGER_SELECTED));
+    assert(kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_SHORT,
+                                          KH_ASSEMBLY_TRIGGER_SELECTED));
+    assert(kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_SHORT,
+                                          KH_ASSEMBLY_TRIGGER_NOT_FOUND));
+    assert(!kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_SHORT,
+                                           KH_ASSEMBLY_TRIGGER_ABORT));
     assert(!kh_assembly_diag_outcome_valid(KH_ASSEMBLY_CONTROL_CORRECT,
                                            KH_ASSEMBLY_TRIGGER_ABORT));
 
     assert(kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_CORRECT,
                                           KH_ASSEMBLY_TRIGGER_ABORT, 1, 1, 1));
+    assert(kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_SHORT,
+                                          KH_ASSEMBLY_TRIGGER_SELECTED, 1, 1, 1));
+    assert(kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_SHORT,
+                                          KH_ASSEMBLY_TRIGGER_NOT_FOUND, 1, 1, 1));
     assert(!kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_CORRECT,
                                            KH_ASSEMBLY_TRIGGER_INVALID, 1, 1, 1));
     assert(!kh_assembly_diag_safe_continue(KH_ASSEMBLY_CONTROL_SCRAMBLED,
