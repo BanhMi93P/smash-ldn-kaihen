@@ -586,6 +586,33 @@ static void test_positive_wave_order(void) {
                                  early.gates[KH_GATE_COMMIT_LAUNCHED]);
     assert(tail_commit_gate < 0 && tail_completed < 0);
     assert(canary_commit_gate >= 0 && commit_ready >= 0);
+
+    /* Post-commit gate mode: held roles wait COMMIT_DONE, canary also waits
+       TRIGGER_SAMPLED; commit signals COMMIT_DONE and skips completedFlag. */
+    KhWorkerContext post = context();
+    post.guard_dose = 4;
+    post.commit_gate_mode = 1;
+    post.commit_done_gate = 1;
+    post.early_tails = 1;
+    post.hole_after_sample = 1;
+    post.canary_after_sample = 1;
+    KhPlan post_plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&post, post_plans) == 0);
+    int commit_done = find_step(&post_plans[KH_ROLE_COMMIT], KH_STEP_SIGNAL,
+                                post.gates[KH_GATE_COMMIT_DONE]);
+    int commit_completed = find_step(&post_plans[KH_ROLE_COMMIT], KH_STEP_SET_BYTE,
+                                     post.completed_flag);
+    int canary_done = find_step(&post_plans[KH_ROLE_CANARY], KH_STEP_WAIT,
+                                post.gates[KH_GATE_COMMIT_DONE]);
+    int canary_sample = find_step(&post_plans[KH_ROLE_CANARY], KH_STEP_WAIT,
+                                  post.gates[KH_GATE_TRIGGER_SAMPLED]);
+    int guard_done = find_step(&post_plans[KH_ROLE_GUARD1], KH_STEP_WAIT,
+                               post.gates[KH_GATE_COMMIT_DONE]);
+    int release_launch = find_step(&post_plans[KH_ROLE_RELEASE], KH_STEP_WAIT,
+                                   post.gates[KH_GATE_COMMIT_LAUNCHED]);
+    assert(commit_done >= 0 && commit_completed < 0);
+    assert(canary_done >= 0 && canary_sample >= 0 && guard_done >= 0);
+    assert(release_launch >= 0);
 }
 
 int main(void) {
