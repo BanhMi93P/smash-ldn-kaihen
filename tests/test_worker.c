@@ -669,7 +669,7 @@ int main(void) {
         u.abort_after_hole = 1;
         u.skip_release_probes = 1;
         u.guard_dose = 2;
-        u.hole_reads = 5;
+        u.post_guard_sleep_ns = 400000ULL;
         u.delay_override[1] = 300000ULL;
         u.delay_override[2] = 50000ULL;
         KhPlan up[KH_WORKER_COUNT];
@@ -687,7 +687,7 @@ int main(void) {
         int hole_sends = 0;
         for (uint32_t i = 0; i < up[KH_ROLE_HOLE].count; i++)
             if (up[KH_ROLE_HOLE].steps[i].kind == KH_STEP_SEND) hole_sends++;
-        assert(hole_sends == 5);
+        assert(hole_sends == 1);
         for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_RELEASE; role++) {
             const KhPlan *pp = &up[role];
             int cw = find_step(pp, KH_STEP_WAIT, u.gates[KH_GATE_COMMIT_LAUNCHED]);
@@ -701,17 +701,21 @@ int main(void) {
         for (uint32_t i = 0; i < up_rel->count; i++)
             if (up_rel->steps[i].kind == KH_STEP_SEND) rel_sends++;
         assert(rel_sends == 1);
-        for (uint32_t role = KH_ROLE_GUARD0; role <= KH_ROLE_GUARD1; role++) {
-            const KhPlan *gp = &up[role];
-            assert(find_step(gp, KH_STEP_WAIT, u.gates[KH_GATE_TRIGGER_SAMPLED]) >= 0);
-            assert(find_step(gp, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
-            assert(find_step(gp, KH_STEP_SLEEP, 0) >= 0);
-        }
+        const KhPlan *g0 = &up[KH_ROLE_GUARD0];
+        const KhPlan *g1 = &up[KH_ROLE_GUARD1];
+        assert(find_step(g0, KH_STEP_WAIT, u.gates[KH_GATE_TRIGGER_SAMPLED]) >= 0);
+        assert(find_step(g0, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
+        assert(find_step(g0, KH_STEP_SLEEP, 0) >= 0);
+        assert(find_step(g1, KH_STEP_WAIT, u.gates[KH_GATE_TRIGGER_SAMPLED]) >= 0);
+        assert(find_step(g1, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
+        assert(find_step(g1, KH_STEP_SLEEP, 150000ULL) >= 0);
         const KhPlan *ut = &up[KH_ROLE_TRIGGER];
         assert(find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_GROUP_RELEASED]) >= 0);
         assert(find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_GUARD_LAUNCHED]) >= 0);
+        int ug = find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_GUARD_LAUNCHED]);
+        int us = find_step(ut, KH_STEP_SLEEP, 400000ULL);
         int uh = find_step(ut, KH_STEP_WAIT, u.gates[KH_GATE_HOLE_DONE]);
-        assert(uh >= 0 && find_send(ut) > uh);
+        assert(us > ug && uh > us && find_send(ut) > uh);
     }
     {
         KhWorkerContext c3;
