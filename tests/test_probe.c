@@ -45,8 +45,17 @@ int main(void) {
     assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_UNCHANGED) == 2);
     assert(gate.failed && !gate.qualified);
 
+    kh_canary_gate_init(&gate, 2);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_INVALID_WINDOW) == 0);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_QUALIFIED_FLIP) == 1);
+    assert(gate.qualified && gate.attempts == 2);
+
     kh_canary_gate_init(&gate, 13);
     assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_POST_HEALTH) == 2);
+    assert(gate.failed && gate.attempts == 1);
+
+    kh_canary_gate_init(&gate, 13);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_READ_FAILED) == 2);
     assert(gate.failed && gate.attempts == 1);
 
     /* Aims accepted for the later header/copy phase stay in the safe range. */
