@@ -90,6 +90,18 @@ int main(void) {
     assert(kh_exec_parse(&ipc, reply, sizeof(reply), &result) == 0);
     assert(!result.ok);
 
+    /* THREAD_ACTIVITY: raw SVC Result from the single 8-byte exfil. */
+    uint8_t act[8];
+    KhOp act_op = {0};
+    act_op.kind = KH_OP_THREAD_ACTIVITY;
+    act_op.id = 11;
+    wr64(act, 0);
+    assert(kh_exec_parse(&act_op, act, sizeof(act), &result) == 0);
+    assert(result.ok && result.value == 0);
+    wr64(act, 0xfa01);
+    assert(kh_exec_parse(&act_op, act, sizeof(act), &result) == 0);
+    assert(result.ok && result.value == 0xfa01);
+
     /* CLOSE result: the close rc in the status window. */
     uint8_t close_status[0x80];
     memset(close_status, 0, sizeof(close_status));
