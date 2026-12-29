@@ -613,6 +613,28 @@ static void test_positive_wave_order(void) {
     assert(commit_done >= 0 && commit_completed < 0);
     assert(canary_done >= 0 && canary_sample >= 0 && guard_done >= 0);
     assert(release_launch >= 0);
+
+    /* Diagnostic no-tail control: all tails park and the trigger must not
+       deadlock waiting for a done gate that no worker will signal. */
+    KhWorkerContext none = post;
+    none.tail_gate_mode = 1;
+    none.active_tails = 0;
+    none.park_tails = 0xf;
+    none.hole_after_sample = 0;
+    none.canary_after_sample = 0;
+    KhPlan none_plans[KH_WORKER_COUNT];
+    assert(kh_worker_plans(&none, none_plans) == 0);
+    for (uint32_t role = KH_ROLE_TAIL0; role <= KH_ROLE_TAIL3; role++)
+        assert(find_send(&none_plans[role]) < 0);
+    static const uint32_t done_gates[] = {
+        KH_GATE_TRIGGER_SAMPLED, KH_GATE_TAIL1_DONE,
+        KH_GATE_TAIL2_DONE, KH_GATE_TAIL3_DONE,
+    };
+    for (uint32_t i = 0; i < sizeof(done_gates) / sizeof(done_gates[0]); i++)
+        assert(find_step(&none_plans[KH_ROLE_TRIGGER], KH_STEP_WAIT,
+                         none.gates[done_gates[i]]) < 0);
+    assert(find_step(&none_plans[KH_ROLE_TRIGGER], KH_STEP_WAIT,
+                     none.gates[KH_GATE_COMMIT_LAUNCHED]) >= 0);
 }
 
 int main(void) {

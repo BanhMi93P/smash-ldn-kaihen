@@ -38,6 +38,9 @@ test_gap_probe: test_gap_probe.c $(KH)/gap_probe.c $(KH)/positive.c $(KH)/superv
 test_worker: test_worker.c $(KH)/worker.c $(KH)/local_release.c $(KH)/worker.h $(KH)/local_release.h
 	$(CC) $(CFLAGS) -o $@ test_worker.c $(KH)/worker.c $(KH)/local_release.c
 
+test_assembly_diag: test_assembly_diag.c $(KH)/assembly_diag.c $(KH)/assembly_diag.h
+	$(CC) $(CFLAGS) -o $@ test_assembly_diag.c $(KH)/assembly_diag.c
+
 test_local_release: test_local_release.c $(KH)/local_release.c $(KH)/worker.c $(KH)/local_release.h $(KH)/worker.h
 	$(CC) $(CFLAGS) -o $@ test_local_release.c $(KH)/local_release.c $(KH)/worker.c
 
