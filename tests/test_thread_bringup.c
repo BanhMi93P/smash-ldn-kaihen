@@ -760,6 +760,97 @@ static void test_wave(void) {
     assert(tb.phase == KH_TB_PHASE_READBACK);
 }
 
+
+static void test_wave_roles(void) {
+    KhTb tb;
+    KhStateNow state = ready_state();
+    uint32_t clients[KH_TB_MAX] = {0};
+    for (uint32_t i = 0; i < KH_TB_MAX; i++) clients[i] = 0x200 + i;
+    static const uint32_t roles[3] = {
+        KH_ROLE_TRIGGER, KH_ROLE_CANARY, KH_ROLE_COMMIT
+    };
+    static uint8_t frame[KH_TB_FRAME_BYTES];
+    KhFrameProof proof;
+    KhPlan plan;
+
+    /* Subset wave: slot index maps to role in priority order. */
+    assert(kh_tb_begin_wave_roles(&tb, &state, 0x50, clients, roles, 3) == 0);
+    assert(tb.wave && tb.count == 3 && tb.wave_role_count == 3);
+    assert(kh_tb_wave_role(&tb, 0) == KH_ROLE_TRIGGER);
+    assert(kh_tb_wave_role(&tb, 1) == KH_ROLE_CANARY);
+    assert(kh_tb_wave_role(&tb, 2) == KH_ROLE_COMMIT);
+    assert(kh_tb_wave_role(&tb, 3) == 3); /* identity outside the subset */
+    assert(kh_tb_allocated(&tb, TEST_ALLOC, KH_TB_ALLOCATION_BYTES, 0, 0) == 0);
+    assert(kh_tb_code_ready(&tb, 1, 7) == 0);
+    assert(kh_tb_events_ready(&tb, 1) == 0);
+
+    /* Reference trigger plan starts on MASTER (no ARM prefix). */
+    tb.wave_reference = 1;
+    assert(kh_tb_plan(&tb, 0, TEST_SDK, &plan) == 0);
+    assert(plan.steps[0].kind == KH_STEP_WAIT);
+    assert(plan.steps[0].args[0] == TEST_ALLOC + KH_TB_WAVE_GATE +
+                                    KH_GATE_MASTER * KH_TB_WAVE_GATE_STRIDE);
+    for (uint32_t i = 0; i < plan.count; i++)
+        assert(!(plan.steps[i].kind == KH_STEP_WAIT &&
+                 plan.steps[i].args[0] == TEST_ALLOC + KH_TB_WAVE_GATE +
+                                             KH_GATE_ARM * KH_TB_WAVE_GATE_STRIDE));
+    /* Mapped roles get their own plans: slot1 is the canary. */
+    assert(kh_tb_plan(&tb, 1, TEST_SDK, &plan) == 0);
+    int canary_send = 0;
+    for (uint32_t i = 0; i < plan.count; i++)
+        if (plan.steps[i].kind == KH_STEP_SEND &&
+            plan.steps[i].args[0] == clients[KH_ROLE_CANARY]) canary_send = 1;
+    assert(canary_send);
+
+    /* Three slots only: frames, create, signal, poll, join all use count 3. */
+    tb.wave_reference = 0;
+    tb.wave_mini_pin = 1;
+    for (uint32_t i = 0; i < 3; i++) {
+        assert(tb.phase == KH_TB_PHASE_FRAME && tb.current == i);
+        assert(kh_tb_frame(&tb, i, TEST_MAIN, TEST_SDK, frame, sizeof(frame), &proof) == 0);
+        assert(tb.expected[i] == proof.native_calls);
+        assert(kh_tb_frame_written(&tb, 1) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_CREATE && tb.current == 0);
+    for (uint32_t i = 0; i < 3; i++) {
+        assert(kh_tb_created(&tb, 0, TEST_THREAD + i * 8, KH_FRAME_SENTINEL) == 0);
+        assert(kh_tb_pincore_handle(&tb, 0x9000 + i) == 0);
+        assert(kh_tb_pincore_done(&tb) == 0);
+    }
+    assert(tb.phase == KH_TB_PHASE_SIGNAL);
+    assert(kh_tb_signaled(&tb, 1) == 0);
+    for (uint32_t i = 0; i < 3; i++) assert(kh_tb_polled(&tb, 1, 1) == 0);
+    assert(tb.phase == KH_TB_PHASE_JOIN);
+    uint64_t values[32] = {0};
+    for (uint32_t i = 0; i < 3; i++)
+        assert(kh_tb_joined(&tb, 0, 0, values, tb.expected[i]) == 0);
+    assert(tb.phase == KH_TB_PHASE_VERIFY && tb.joined == 3);
+    assert(kh_tb_verified(&tb, 1, 0) == 0); /* mini pin has no hole */
+    for (uint32_t k = 0; k < 3; k++)
+        assert(kh_tb_readback_done(&tb, 1) == 0);
+    assert(kh_tb_done(&tb));
+
+    /* Restart can switch active role set/count (pin -> copy). */
+    static const uint32_t copy_roles[10] = {
+        KH_ROLE_COMMIT, KH_ROLE_HOLE, KH_ROLE_TAIL0, KH_ROLE_CANARY,
+        KH_ROLE_RELEASE, KH_ROLE_FILLER0, KH_ROLE_FILLER1,
+        KH_ROLE_GUARD0, KH_ROLE_GUARD1, KH_ROLE_TRIGGER
+    };
+    assert(kh_tb_restart_wave_roles(&tb, 0x51, clients, copy_roles, 10) == 0);
+    assert(tb.phase == KH_TB_PHASE_EVENTS && tb.count == 10 &&
+           tb.wave_role_count == 10 && tb.current == 0);
+    assert(kh_tb_wave_role(&tb, 9) == KH_ROLE_TRIGGER);
+
+    /* Role validation: empty, duplicate and out-of-range fail closed. */
+    KhTb bad;
+    static const uint32_t dup_roles[2] = {KH_ROLE_COMMIT, KH_ROLE_COMMIT};
+    static const uint32_t bad_roles[2] = {KH_ROLE_COMMIT, KH_WORKER_COUNT};
+    assert(kh_tb_begin_wave_roles(&bad, &state, 0x50, clients, roles, 0) == -1);
+    assert(kh_tb_begin_wave_roles(&bad, &state, 0x50, clients, dup_roles, 2) == -1);
+    assert(kh_tb_begin_wave_roles(&bad, &state, 0x50, clients, bad_roles, 2) == -1);
+    assert(kh_tb_begin_wave_roles(&bad, &state, 0x50, NULL, roles, 3) == -1);
+}
+
 int main(void) {
     test_begin();
     test_layout();
@@ -770,6 +861,7 @@ int main(void) {
     test_failures();
     test_code_resolution();
     test_wave();
+    test_wave_roles();
     test_names();
     puts("test_thread_bringup: ok");
     return 0;

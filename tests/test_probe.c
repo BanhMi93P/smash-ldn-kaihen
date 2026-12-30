@@ -1,92 +1,174 @@
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "probe.h"
 
-static int run_case(uint32_t d, uint32_t *probes, uint32_t *max_overshoot) {
-    KhProbe probe;
-    kh_probe_init(&probe, 0);
-    uint32_t best_over = 0;
-    for (uint32_t i = 0; i < 32; i++) {
-        uint32_t aim = kh_probe_current_aim(&probe);
-        int outcome;
-        if (aim == d) outcome = KH_PROBE_EXACT;
-        else if (aim < d) outcome = KH_PROBE_SHORT;
-        else {
-            outcome = KH_PROBE_LONG;
-            uint32_t over = aim - d;
-            if (over > best_over) best_over = over;
-        }
-        int rc = kh_probe_feed(&probe, outcome);
-        if (rc == 1) {
-            assert(probe.selected == d);
-            *probes = probe.probes;
-            *max_overshoot = best_over;
-            return probe.probes;
-        }
-        assert(rc == 0);
+static void fill_slots(uint8_t slots[KH_ALIAS_READBACK_SLOTS][16],
+                       uint8_t ok[KH_ALIAS_READBACK_SLOTS],
+                       uint8_t baselines[KH_ALIAS_READBACK_SLOTS][16],
+                       uint8_t baseline_ok[KH_ALIAS_READBACK_SLOTS]) {
+    memset(slots, 0, KH_ALIAS_READBACK_SLOTS * 16);
+    memset(baselines, 0, KH_ALIAS_READBACK_SLOTS * 16);
+    for (uint32_t i = 0; i < KH_ALIAS_READBACK_SLOTS; i++) {
+        ok[i] = 1;
+        baseline_ok[i] = i > 0 ? 1 : 0;
+        memset(slots[i], (int)(0x30 + i), 16);
+        if (i > 0) memset(baselines[i], (int)(0x30 + i), 16);
     }
-    assert(0);
-    return 0;
 }
 
 int main(void) {
-    assert(kh_probe_classify(0, 1) == KH_PROBE_SHORT);
-    assert(kh_probe_classify(0, 0) == KH_PROBE_EXACT);
-    assert(kh_probe_classify(0x202, 0) == KH_PROBE_LONG);
-    assert(kh_probe_classify(0x2eea02, 0) == KH_PROBE_LONG);
+    /* Canary reply classification: clean, flipped, and read failures. */
+    assert(kh_canary_classify_reply(0, 1) == KH_CANARY_REPLY_CLEAN);
+    assert(kh_canary_classify_reply(0, 0) == KH_CANARY_REPLY_FLIPPED);
+    assert(kh_canary_classify_reply(0x202, 0) == KH_CANARY_REPLY_INVALID);
+    assert(kh_canary_classify_reply(0, 7) == KH_CANARY_REPLY_INVALID);
 
-    /* Only measurement aims accepted for the later header/copy phase are safe. */
+    /* The canary is a gate/health probe, never an offset oracle. */
+    assert(kh_canary_gate_classify(0, 0, 1, 1, 1) == KH_CANARY_GATE_QUALIFIED_FLIP);
+    assert(kh_canary_gate_classify(0, 1, 1, 1, 1) == KH_CANARY_GATE_UNCHANGED);
+    assert(kh_canary_gate_classify(0, 1, 0, 1, 1) == KH_CANARY_GATE_INVALID_WINDOW);
+    assert(kh_canary_gate_classify(0x2eea02, 0, 1, 1, 1) == KH_CANARY_GATE_READ_FAILED);
+    assert(kh_canary_gate_classify(0, 0, 1, 0, 1) == KH_CANARY_GATE_CHANGED_PATHS);
+    assert(kh_canary_gate_classify(0, 0, 1, 1, 0) == KH_CANARY_GATE_POST_HEALTH);
+
+    /* Unchanged positive waves replay up to the budget; invalid waves stop. */
+    KhCanaryGate gate;
+    kh_canary_gate_init(&gate, 3);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_UNCHANGED) == 0);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_UNCHANGED) == 0);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_QUALIFIED_FLIP) == 1);
+    assert(gate.qualified && !gate.failed && gate.attempts == 3);
+
+    kh_canary_gate_init(&gate, 2);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_UNCHANGED) == 0);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_UNCHANGED) == 2);
+    assert(gate.failed && !gate.qualified);
+
+    kh_canary_gate_init(&gate, 2);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_INVALID_WINDOW) == 0);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_QUALIFIED_FLIP) == 1);
+    assert(gate.qualified && gate.attempts == 2);
+
+    kh_canary_gate_init(&gate, 13);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_POST_HEALTH) == 2);
+    assert(gate.failed && gate.attempts == 1);
+
+    kh_canary_gate_init(&gate, 13);
+    assert(kh_canary_gate_feed(&gate, KH_CANARY_GATE_READ_FAILED) == 2);
+    assert(gate.failed && gate.attempts == 1);
+
+    /* Aims accepted for the later header/copy phase stay in the safe range. */
     assert(kh_probe_header_aim_safe(0x340u));
     assert(kh_probe_header_aim_safe(0x670u));
     assert(!kh_probe_header_aim_safe(0x671u));
     assert(!kh_probe_header_aim_safe(0x27eeu));
     assert(!kh_probe_header_aim_safe(0));
 
-    /* Every lattice distance resolves exactly within the bounded overshoot. */
-    uint32_t count = 0, worst = 0;
-    for (uint32_t n = 1; n <= 4; n++) {
-        for (uint32_t k = 0; k < 8; k++) {
-            for (uint32_t c = 0; c < 5; c++) {
-                uint32_t d = n * 0x1000u + k * 0x600u - c * 0x330u;
-                if (d < 0x340u || d > 0x27eeu) continue;
-                uint32_t probes = 0, over = 0;
-                run_case(d, &probes, &over);
-                assert(probes >= 1 && probes <= 9);
-                assert(over < 0x5a0u);
-                if (probes > worst) worst = probes;
-                count++;
-            }
-        }
-    }
-    assert(count > 0);
+    /* Reference positive payload: fixed extent, separators, marker, slash
+       fill, prefix and terminator. */
+    static uint8_t payload[KH_POSITIVE_PAYLOAD_BYTES];
+    static const uint8_t marker[] = "/khprobe/selected";
+    assert(kh_positive_payload_build(payload, sizeof(payload), 0x2340,
+                                     marker, sizeof(marker) - 1) == 0);
+    assert(payload[0] == '/' && payload[1] == '.' && payload[2] == '.' &&
+           payload[3] == '\\');
+    for (uint32_t at = 200; at < 0x2340; at += 201)
+        assert(payload[at] == 0x2F);
+    assert(memcmp(payload + 0x2340, marker, sizeof(marker) - 1) == 0);
+    assert(payload[0x2340 + sizeof(marker) - 1] == 0x2F);
+    assert(payload[0x243F] == 0x2F && payload[0x2440] == 0);
+    assert(payload[0x100] == 0x42);
 
-    /* Disposable warmup ignores its outcome and does not count as a probe. */
-    KhProbe warm;
-    kh_probe_init(&warm, 1);
-    assert(warm.aim == 0x340u);
-    assert(kh_probe_feed(&warm, KH_PROBE_EXACT) == 0);
-    assert(!warm.done && warm.probes == 0);
-    assert(warm.aim == 0x670u);
+    /* A safe aim (0x670) keeps the same fixed extent and slash fill. */
+    assert(kh_positive_payload_build(payload, sizeof(payload), 0x670,
+                                     marker, sizeof(marker) - 1) == 0);
+    assert(memcmp(payload + 0x670, marker, sizeof(marker) - 1) == 0);
+    assert(payload[0x670 + sizeof(marker) - 1] == 0x2F);
+    assert(payload[0x243F] == 0x2F && payload[0x2440] == 0);
 
-    /* Invalid waves retry the same aim, then fail after the retry budget. */
-    KhProbe retry;
-    kh_probe_init(&retry, 0);
-    uint32_t aim = kh_probe_current_aim(&retry);
-    for (int i = 0; i < 4; i++) {
-        assert(kh_probe_feed(&retry, KH_PROBE_INVALID) == 0);
-        assert(kh_probe_current_aim(&retry) == aim);
-    }
-    assert(kh_probe_feed(&retry, KH_PROBE_INVALID) == 2);
-    assert(retry.failed && retry.done);
+    assert(kh_positive_payload_build(payload, sizeof(payload) - 1, 0x670,
+                                     marker, sizeof(marker) - 1) != 0);
+    assert(kh_positive_payload_build(payload, sizeof(payload), 0x2430,
+                                     marker, sizeof(marker) - 1) != 0);
 
-    /* Contradictory outcomes exhaust the lattice instead of looping. */
-    KhProbe bad;
-    kh_probe_init(&bad, 0);
-    bad.lo = 0x2000;
-    bad.hi = 0x1000;
-    assert(kh_probe_feed(&bad, KH_PROBE_SHORT) == 2);
-    assert(bad.failed);
+    /* Full-slot descriptor readback classification. */
+    uint8_t slots[KH_ALIAS_READBACK_SLOTS][16];
+    uint8_t ok[KH_ALIAS_READBACK_SLOTS];
+    uint8_t baselines[KH_ALIAS_READBACK_SLOTS][16];
+    uint8_t baseline_ok[KH_ALIAS_READBACK_SLOTS];
+    uint8_t prime[16], alias_ctrl[16], junk[16];
+    memset(prime, 0x50, 16);
+    memset(alias_ctrl, 0x7C, 16);
+    memset(junk, 0xAA, 16);
+    KhAliasReadback rb;
 
-    printf("test_probe: ok (lattice=%u worst=%u)\n", count, worst);
+    assert(kh_alias_slot_offset(0) == 0x1400000ULL);
+    assert(kh_alias_slot_offset(9) == 0x1400000ULL + 9ULL * 0x4000ULL);
+
+    /* All baseline slots intact, slot0 still the alias control block. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], alias_ctrl, 16);
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_ORIGINAL && rb.miss == KH_ALIAS_MISS_TOTAL);
+    assert(rb.slot == 0 && rb.corrected_aim == 0x670);
+    for (uint32_t i = 1; i < KH_ALIAS_READBACK_SLOTS; i++)
+        assert(rb.slot_state[i] == KH_SLOT_STATE_INTACT);
+
+    /* Slot0 matches prime: production alias hit. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], prime, 16);
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_ALIASED && rb.miss == KH_ALIAS_MISS_HIT);
+
+    /* A moved descriptor at slot k is the offset discriminator:
+       corrected aim = aim - k*0x90. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], alias_ctrl, 16);
+    memcpy(slots[3], junk, 16);
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_DISPLACED && rb.miss == KH_ALIAS_MISS_BAND);
+    assert(rb.slot == 3 && rb.corrected_aim == 0x670 - 3 * 0x90);
+    assert(rb.slot_state[3] == KH_SLOT_STATE_MOVED);
+
+    /* Prime bytes in another slot also identify the landing slot. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], alias_ctrl, 16);
+    memcpy(slots[2], prime, 16);
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_DISPLACED && rb.slot == 2 &&
+           rb.prime_slot == 2 && rb.corrected_aim == 0x670 - 2 * 0x90);
+
+    /* A read failure on slot0 is unavailable, while a later-slot error does
+       not fabricate a landing. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    ok[0] = 0;
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_UNAVAILABLE && rb.miss == KH_ALIAS_MISS_STATE);
+
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], alias_ctrl, 16);
+    ok[4] = 0;
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_ORIGINAL &&
+           rb.slot_state[4] == KH_SLOT_STATE_ERROR);
+
+    /* Unprimed slots are not comparable and never look like a movement. */
+    fill_slots(slots, ok, baselines, baseline_ok);
+    memcpy(slots[0], alias_ctrl, 16);
+    baseline_ok[5] = 0;
+    memcpy(slots[5], junk, 16);
+    assert(kh_alias_classify_readback(slots, ok, baselines, baseline_ok,
+                                      prime, alias_ctrl, 0x670, &rb) == 0);
+    assert(rb.state == KH_ALIAS_READBACK_ORIGINAL &&
+           rb.slot_state[5] == KH_SLOT_STATE_UNCOMPARED);
+
+    puts("test_probe: ok (canary gate + full-slot readback)");
     return 0;
 }
