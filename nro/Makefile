@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET := smash-ldn-exploit-fsgate
 APP_TITLE := Smash LDN Exploit
 APP_AUTHOR := Malev, DemoxDev
-APP_VERSION := m2f.200
+APP_VERSION := m2f.201
 ICON := icon.jpg
 BUILD		:=	build
 SOURCES		:=	../exploit ../pia ../exploit/kaihen
