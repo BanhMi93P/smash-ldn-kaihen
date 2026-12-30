@@ -98,12 +98,12 @@ int main(void) {
            closes7[20] == 0x301);
 
     /* Campaign planner: production profile 2 goes from the pin straight to
-       the positive copy phase (no pre-candidate extent/guard waves), dose 2,
-       aim 0x670, no burst. Seven nul-write steps; alias hit
+       the positive copy phase (no pre-candidate extent/guard waves), dose 4,
+       aim 0x670, burst ladder rung B=5. Seven nul-write steps; alias hit
        stops retained. Profile 1 keeps the extent qualification phase. */
     KhWavePlan plan;
     kh_wave_plan_init(&plan, 2, 3, 12);
-    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.burst_pages == 4 &&
+    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.burst_pages == 5 &&
            plan.marker_offset == 0x670 && plan.header_step == 0 && plan.aim_rung == 0 &&
            plan.positive_warmup_pending == 0);
     KhWaveObs obs;
@@ -117,7 +117,7 @@ int main(void) {
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
     assert(plan.pin_cached == 1 && plan.copy_attempt == 1 && close_pin == 0);
     obs.post_health_ok = 1; obs.pre_release_used = 0x600;
-    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 4);
+    assert(plan.extent_phase == 0 && plan.guard_dose == 4 && plan.marker_offset == 0x670 && plan.burst_pages == 5);
 
     /* Aborted positive wave retries same step. */
     obs.trigger_result = 0x2eea02; obs.trigger_type = 0; obs.native_completed = 1;
@@ -140,7 +140,7 @@ int main(void) {
     for (int expect_step = 3; expect_step <= 6; expect_step++) {
         assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_NEXT_PROFILE_WAVE);
         assert(plan.header_step == (uint32_t)expect_step && plan.marker_offset == 0x670 && plan.guard_dose == 4 &&
-               plan.burst_pages == 4);
+               plan.burst_pages == 5);
     }
     /* Only one rung (fresh candidate): wrap stops the campaign. */
     assert(kh_wave_plan_next(&plan, &obs, &close_pin) == KH_WAVE_STOP);
